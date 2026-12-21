@@ -59,7 +59,7 @@ const SUBJECTS=["English Language","Mathematics","Biology","Chemistry","Physics"
 
 const app=initializeApp(CFG),db=getFirestore(app),auth=getAuth(app),auth2=getAuth(initializeApp(CFG,"creator"));
 const P=new URLSearchParams(location.search),sid=(P.get("s")||"").toLowerCase().replace(/[^a-z0-9-]/g,""),adminMode=P.has("admin");
-let SC=null,user=null,role=null,me=null,isPlatU=false,members=[],results=[],reports=[],schools=[],tab="board",ui={cls:CLASSES[0],term:"1st Term",subj:SUBJECTS[0],card:false,q:""},subs={};
+let SC=null,user=null,role=null,me=null,isPlatU=false,members=[],results=[],reports=[],schools=[],tab="board",ui={cls:CLASSES[0],term:"1st Term",subj:SUBJECTS[0],card:false,q:"",open:false},subs={};
 window.ui=ui;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -79,6 +79,7 @@ const ALPHA="ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 function genCode(){const a=new Uint8Array(8);crypto.getRandomValues(a);return [...a].map(x=>ALPHA[x%ALPHA.length]).join("")}
 const fmtCode=c=>c.slice(0,4)+"-"+c.slice(4),normCode=v=>String(v||"").toUpperCase().replace(/[^A-Z0-9]/g,""),codeEmail=c=>c.toLowerCase()+"@code.results.app",codePw=c=>"code-"+c;
 function copyText(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast("Copied")).catch(()=>toast("Could not copy. Select and copy by hand."))}
+const MAXC=()=>Math.max(1,Number(SC&&SC.maxChecks||1)),LIM=()=>Math.max(1,Math.min(Number(SC&&SC.checks||1),MAXC())),limLabel=()=>LIM()>=99?"no limit":LIM();
 function subjects(){return SC&&SC.subjects&&SC.subjects.length?SC.subjects:SUBJECTS}
 function errMsg(e){const c=e&&e.code||"";if(/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c))return"Wrong phone number or PIN";if(c=="auth/too-many-requests")return"Too many attempts. Wait a few minutes and try again.";if(c=="permission-denied")return"No permission for that action";return c||(e&&e.message)||"Something went wrong"}
 function unsubAll(){for(const k in subs){try{subs[k]()}catch(e){}}subs={}}
@@ -160,15 +161,18 @@ function computeReports(cls,arr,terms){const out=[];for(const t of (terms||TERMS
 async function commit(ops){for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);ops.slice(i,i+400).forEach(o=>o.del?b.delete(o.ref):b.set(o.ref,o.data));await b.commit()}}
 
 // ---------- staff (admin / teacher) ----------
-let memCls=[],memStaff=[];
+let memCls=[],memStaff=[],checks=[],releases=[];
 function mergeMembers(){members=[...memCls,...memStaff]}
 function startStaff(){
  sub("ms",onSnapshot(query(collection(db,"schools",sid,"members"),where("role","in",["admin","teacher"])),q=>{memStaff=q.docs.map(d=>({id:d.id,...d.data()}));mergeMembers();refresh()},e=>toast(errMsg(e),5000)));
+
+ sub("rel",onSnapshot(collection(db,"schools",sid,"releases"),q=>{releases=q.docs.map(d=>d.id);refresh()},()=>{}));
  subResults();showStaff()}
 // loads only the class being viewed (keeps reads low for big schools)
 function subResults(){
  memCls=[];results=[];mergeMembers();
  sub("m",onSnapshot(query(collection(db,"schools",sid,"members"),where("cls","==",ui.cls)),q=>{memCls=q.docs.map(d=>({id:d.id,...d.data()}));mergeMembers();refresh()},e=>toast(errMsg(e),5000)));
+ sub("c",onSnapshot(query(collection(db,"schools",sid,"checks"),where("cls","==",ui.cls)),q=>{checks=q.docs.map(d=>({id:d.id,...d.data()}));refresh()},()=>{}));
  sub("r",onSnapshot(query(collection(db,"schools",sid,"results"),where("cls","==",ui.cls)),q=>{results=q.docs.map(d=>({id:d.id,...d.data()}));refresh()},e=>toast(errMsg(e),5000)))}
 window.setCls=c=>{ui.cls=c;subResults();showStaff()};
 const TABS=[["board","📊","Broadsheet"],["enter","✏️","Scores"],["stu","👩‍🎓","People"],["set","⚙️","Settings"]];
@@ -185,6 +189,7 @@ function board(){
  $("app").innerHTML=`<div class="card bsheet"><h2>Cumulative broadsheet</h2><div class="noprint row">
  <div><label>Class</label><select onchange="setCls(this.value)">${opts(CLASSES,ui.cls)}</select></div>
  <div><label>Term</label><select onchange="ui.term=this.value;board()">${opts(TERMS,ui.term)}</select></div></div>
+ ${role=="admin"?(()=>{const on=releases.includes(dk(ui.cls)+"__"+dk(ui.term));return`<button class="noprint ${on?"":"ghost"}" onclick="toggleRelease()">${on?"✅ Released to students (tap to hide)":"Release "+esc(ui.term)+" results to "+esc(ui.cls)+" students"}</button>`})():""}
  <h3 style="text-align:center;margin-top:14px">${esc(SC.name)}<br>${esc(ui.cls)} · ${esc(ui.term)} · ${esc(SC.session||"")}</h3>
   <div class="scroll"><table><thead><tr><th>Pos</th><th>Name</th>${SJ.map(j=>`<th class="sj">${esc(j)}</th>`).join("")}<th>Total</th><th>Out of</th><th>%</th><th>Grade</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${posB(r.pos)}</td><td>${esc(r.st.name)}</td>${SJ.map(j=>{const c=cell(r.st,j);return`<td class="sj"${c!==null&&!all&&c<40?' style="color:var(--red);font-weight:700"':""}>${c===null?"-":c}</td>`}).join("")}<td><b>${r.total}</b></td><td>${r.max}</td><td><b>${r.perc.toFixed(1)}</b></td><td>${gb(r.g)}</td></tr>`).join("")||`<tr><td colspan="${6+SJ.length}" class="muted">No students in this class yet. Add them in People.</td></tr>`}</tbody></table></div>
  ${SJ.length?"":`<p class="muted">No scores entered yet for this term.</p>`}
@@ -193,6 +198,8 @@ function board(){
  <button class="noprint" onclick="window.print()">Print / Save as PDF</button>
  <div class="sigs"><div>Class teacher${(SC.teachers||{})[ui.cls]?": "+esc(SC.teachers[ui.cls]):""}</div><div>Principal${SC.principal?": "+esc(SC.principal):""}</div></div></div>`}
 window.board=board;
+window.toggleRelease=async()=>{const id=dk(ui.cls)+"__"+dk(ui.term),on=releases.includes(id),ref=doc(db,"schools",sid,"releases",id);
+ try{if(on)await deleteDoc(ref);else await setDoc(ref,{cls:ui.cls,term:ui.term,ts:serverTimestamp()});toast(on?"Results hidden from students":"Released. Students can now check once.")}catch(e){toast(errMsg(e),5000)}};
 window.recalc=async()=>{try{await commit(computeReports(ui.cls,results));toast("Positions updated for "+ui.cls)}catch(e){toast("Could not update: "+errMsg(e),5000)}};
 
 function enter(){
@@ -226,13 +233,16 @@ function stu(){
  <h3 style="margin-top:16px">Add many students at once</h3><p class="muted">One per line: name, then the parent's phone if you have it. Every student gets a login code. They go into the class chosen in the list below.</p>
  <textarea id="bulk" rows="5" placeholder="Fatima Musa&#10;Amina Suleiman, 08029876543"></textarea>
  <button onclick="bulkAdd()">Add all</button></div>
- <div class="card"><h3>Students in</h3><select onchange="setCls(this.value);stu()">${opts(CLASSES,ui.cls)}</select>
+ <div class="card"><h3>Students in</h3><select onchange="setCls(this.value);stu()">${opts(CLASSES,ui.cls)}</select><label>Result check status for</label><select onchange="ui.term=this.value;stu()">${opts(TERMS,TERMS.includes(ui.term)?ui.term:TERMS[0])}</select>
  <button class="ghost" onclick="codesView()">🔑 Show or print all login codes for this class</button>
- <table style="margin-top:8px"><tbody>${list.map(s=>`<tr><td>${esc(s.name)}</td><td style="text-align:right;white-space:nowrap"><button class="sm" onclick="showCodeFor('${esc(s.uid)}')">Code</button> <button class="sm ghost" onclick="card('${esc(s.uid)}')">Report</button> ${ad?`<button class="sm red" onclick="delMem('${esc(s.uid)}')">Delete</button>`:""}</td></tr>`).join("")||`<tr><td class="muted">No students in this class yet.</td></tr>`}</tbody></table></div>
+ <table style="margin-top:8px"><tbody>${list.map(s=>{const ck=checks.find(c=>c.uid==s.uid&&c.term==ui.term);return`<tr><td>${esc(s.name)}<div class="muted">${ck?"✓ Checked "+esc(ui.term)+" ("+(ck.count||1)+" of "+limLabel()+")":"Not checked yet"}${s.blocked?' · <b style="color:var(--red)">ON HOLD</b>':""}</div></td><td style="text-align:right"><div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><button class="sm" onclick="showCodeFor('${esc(s.uid)}')">Code</button><button class="sm ghost" onclick="card('${esc(s.uid)}')">Report</button>${ck&&(ck.count||1)>0?`<button class="sm ghost" onclick="allowAgain('${esc(s.uid)}')">Allow again</button>`:""}${ad?`<button class="sm ghost" onclick="toggleBlock('${esc(s.uid)}')">${s.blocked?"Unhold":"Hold"}</button><button class="sm red" onclick="delMem('${esc(s.uid)}')">Delete</button>`:""}</div></td></tr>`}).join("")||`<tr><td class="muted">No students in this class yet.</td></tr>`}</tbody></table></div>
  ${ad?`<div class="card"><h3>Teachers and admins</h3><table><tbody>${staff.map(s=>`<tr><td>${esc(s.name)}<div class="muted">${esc(s.phone||"")} · ${esc(s.role)}</div></td><td style="text-align:right"><button class="sm red" onclick="delMem('${esc(s.uid)}')">Remove</button></td></tr>`).join("")||`<tr><td class="muted">None yet.</td></tr>`}</tbody></table>
  <h3 style="margin-top:14px">Add a teacher or admin</h3><p class="muted">Teachers and admins log in with phone number and PIN.</p><input id="tn" placeholder="Full name"><div class="row"><input id="tp" type="tel" placeholder="Phone number"><input id="tx" inputmode="numeric" placeholder="PIN"></div>
  <select id="tr"><option value="teacher">Teacher (enters scores, adds students)</option><option value="admin">Admin (full control)</option></select><button onclick="addStaff()">Add</button></div>`:""}`}
 window.stu=stu;
+window.allowAgain=uid=>{const ck=checks.find(c=>c.uid==uid&&c.term==ui.term);if(!ck)return;
+ ask("Give this student one more check for this term?",async()=>{try{await updateDoc(doc(db,"schools",sid,"checks",uid+"__"+dk(ui.term)),{count:Math.max(0,(ck.count||1)-1)});toast("They have one more check")}catch(e){toast(errMsg(e),5000)}})};
+window.toggleBlock=async uid=>{const m=members.find(x=>x.uid==uid);if(!m)return;try{await updateDoc(doc(db,"schools",sid,"members",uid),{blocked:!m.blocked});toast(m.blocked?"Result released for this student":"Result put on hold (for example, unpaid fees)")}catch(e){toast(errMsg(e),5000)}};
 function showCode(m){
  const url=location.origin+location.pathname+"?s="+sid,msg=`Hello! Result portal login code for ${m.name} at ${SC.name}: ${fmtCode(m.code)}. Open ${url} and type the code.`;
  $("layer").innerHTML=`<div class="modal"><div class="card" style="text-align:center"><p class="muted" style="margin:0">Login code for</p><h3>${esc(m.name)}</h3><div style="font-size:30px;font-weight:800;letter-spacing:3px;margin:10px 0">${fmtCode(m.code)}</div><p class="muted">Give this code to the student or parent. It stays here, so you can show it again any time.</p>
@@ -261,11 +271,13 @@ function set(){const T=SC.teachers||{},ad=role=="admin";
  <label>Principal's name</label><input id="cp" value="${esc(SC.principal||"")}">
  <label>Class</label><select onchange="ui.cls=this.value;set()">${opts(CLASSES,ui.cls)}</select>
  <label>Class teacher for this class</label><input id="ct" value="${esc(T[ui.cls]||"")}">
+ <label>Result checks allowed per student per term</label><select id="cn">${[1,2,3,5,10,99].filter(n=>n<=MAXC()).map(n=>`<option value="${n}"${n==LIM()?" selected":""}>${n>=99?"No limit":n}</option>`).join("")}</select>
+ <p class="muted">Your plan allows up to ${MAXC()>=99?"no limit":MAXC()}. Ask the platform owner if you need more.</p>
  <button onclick="saveCfg()">Save details</button></div>`:""}
  <div class="card"><h2>Change my PIN</h2><label>New PIN (4 to 8 digits)</label><input id="np" inputmode="numeric" autocomplete="new-password"><button onclick="chPin()">Save PIN</button>
  <p class="muted">If you forget your PIN, ask your school admin to remove you and add you again.</p></div>`}
 window.set=set;
-window.saveCfg=async()=>{const t=Object.assign({},SC.teachers||{});t[ui.cls]=$("ct").value.trim();try{await updateDoc(doc(db,"schools",sid),{session:$("cs").value.trim(),principal:$("cp").value.trim(),teachers:t});toast("Details saved")}catch(e){toast(errMsg(e),5000)}};
+window.saveCfg=async()=>{const t=Object.assign({},SC.teachers||{});t[ui.cls]=$("ct").value.trim();try{await updateDoc(doc(db,"schools",sid),{session:$("cs").value.trim(),principal:$("cp").value.trim(),teachers:t,checks:Number($("cn").value)||1});toast("Details saved")}catch(e){toast(errMsg(e),5000)}};
 window.chPin=async()=>{const v=$("np").value.trim();if(!validPin(v))return toast("PIN must be 4 to 8 digits");if(user.email&&!user.email.endsWith("@phone.results.app"))return toast("Change this password in Firebase instead");
  try{await updatePassword(user,pinPw(v));$("np").value="";toast("PIN changed")}catch(e){toast(e.code=="auth/requires-recent-login"?"Please log out, log in again, then change your PIN":errMsg(e),5000)}};
 
@@ -274,7 +286,7 @@ function cardHTML(st,my,pos,size,showBack){
  const all=ui.term=="All Terms",n=my.length,total=my.reduce((a,b)=>a+b.score,0),avg=n?total/n:0,g=grade(avg),tch=(SC.teachers||{})[st.cls]||"";
  return`${showBack?`<button class="ghost noprint" style="margin:0 0 10px" onclick="ui.card=false;go('stu')">Back to people</button>`:""}
  <div class="card"><div style="text-align:center"><h2 style="margin:0">${esc(SC.name)}</h2><p class="muted" style="margin:2px 0">Student report card</p></div>
- <div class="noprint"><label>Term</label><select onchange="ui.term=this.value;ui.picked=true;redraw()">${opts(TERMS,ui.term)}</select></div>
+ ${showBack?`<div class="noprint"><label>Term</label><select onchange="ui.term=this.value;redraw()">${opts(TERMS,ui.term)}</select></div>`:""}
  <div class="info"><div><span>Name</span><b>${esc(st.name)}</b></div><div><span>Subjects</span><b>${n}</b></div><div><span>Class</span><b>${esc(st.cls)}</b></div><div><span>Session</span><b>${esc(SC.session||"-")}</b></div><div><span>Term</span><b>${esc(ui.term)}</b></div><div><span>Position</span><b>${n&&pos?ord(pos)+" of "+size:"-"}</b></div></div>
  <div class="scroll"><table><thead><tr>${all?"<th>Term</th>":""}<th>Subject</th><th>Score</th><th>Grade</th><th>Remark</th></tr></thead><tbody>${my.map(r=>`<tr>${all?"<td>"+esc(r.term)+"</td>":""}<td>${esc(r.subj)}</td><td>${r.score}</td><td>${gb(grade(r.score))}</td><td>${remark(grade(r.score))}</td></tr>`).join("")||`<tr><td colspan="5" class="muted">No results yet for ${esc(ui.term)}.</td></tr>`}</tbody></table></div>
  <div class="stats"><div><b>${total}</b><span>Total of ${n*100}</span></div><div><b>${n?avg.toFixed(1)+"%":"-"}</b><span>Average</span></div><div><b>${n?g:"-"}</b><span>Grade</span></div></div>
@@ -282,17 +294,39 @@ function cardHTML(st,my,pos,size,showBack){
  <button class="noprint" onclick="window.print()">Print / Save as PDF</button></div>`}
 let cardUid=null;
 window.card=uid=>{ui.card=true;cardUid=uid;if(ui.term=="All Terms")ui.term="1st Term";redraw()};
-window.redraw=()=>{if(role=="student")renderStudent();else renderStaffCard()};
+window.redraw=()=>renderStaffCard();
 function renderStaffCard(){const st=members.find(m=>m.uid==cardUid);if(!st)return;const all=ui.term=="All Terms",my=results.filter(r=>r.uid==st.uid&&(all||r.term==ui.term)),rk=rank(st.cls,ui.term),m=rk.find(r=>r.st.uid==st.uid);
  $("app").innerHTML=cardHTML(st,my,m&&m.pos,rk.length,true);window.scrollTo(0,0)}
 
-// ---------- student ----------
+// ---------- student: limited checks per term ----------
 function startStudent(){
- ui.term="1st Term";
- sub("r",onSnapshot(query(collection(db,"schools",sid,"results"),where("uid","==",user.uid)),q=>{results=q.docs.map(d=>({id:d.id,...d.data()}));if(!ui.picked){const ts=TERMS.filter(t=>results.some(r=>r.term==t));if(ts.length)ui.term=ts[ts.length-1]}renderStudent()},e=>toast(errMsg(e),5000)));
- sub("p",onSnapshot(query(collection(db,"schools",sid,"reports"),where("uid","==",user.uid)),q=>{reports=q.docs.map(d=>({id:d.id,...d.data()}));renderStudent()},()=>{}))}
-function renderStudent(){if(role!="student"||!me)return;const all=ui.term=="All Terms",my=results.filter(r=>all||r.term==ui.term),rep=reports.find(r=>r.term==ui.term);
- $("app").innerHTML=cardHTML(me,my,rep&&rep.pos,rep&&rep.size,false)}
+ ui.open=false;
+ sub("rel",onSnapshot(collection(db,"schools",sid,"releases"),q=>{releases=q.docs.map(d=>d.id);if(!ui.open)renderStudentHome()},()=>{}));
+ sub("ck",onSnapshot(query(collection(db,"schools",sid,"checks"),where("uid","==",user.uid)),q=>{checks=q.docs.map(d=>({id:d.id,...d.data()}));if(!ui.open)renderStudentHome()},()=>{}));
+ sub("sc",onSnapshot(doc(db,"schools",sid),d=>{if(d.exists()){SC=d.data();if(!ui.open)renderStudentHome()}},()=>{}));
+ renderStudentHome()}
+const WINDOW_MS=10*60*1000;
+const ckInfo=t=>{const ck=checks.find(c=>c.term==t),t0=ck&&ck.opened&&ck.opened.toDate?ck.opened.toDate().getTime():null;return{ck,used:ck?(ck.count===undefined?1:ck.count):0,live:!!ck&&(ck.count||1)>0&&(t0===null||Date.now()-t0<WINDOW_MS)}};
+function renderStudentHome(){
+ ui.open=false;const lim=LIM();
+ $("app").innerHTML=`<div class="card"><h2>Hello, ${esc(me.name)}</h2><p class="muted" style="margin:0">${esc(me.cls)} · ${esc(SC.session||"")}</p>
+ <p class="muted">${lim>=99?"You can check your result when you need it.":lim==1?"You can check each term's result <b>one time</b>.":`You can check each term's result up to <b>${lim} times</b>.`} Each time you open it you have 10 minutes to read it and print it, so open it when you are ready.</p>
+ ${me.blocked?`<p style="color:var(--red)">Your result is on hold. Please see the school office.</p>`:""}</div>
+ ${TERMS.map(t=>{const rel=releases.includes(dk(me.cls)+"__"+dk(t)),{used,live}=ckInfo(t),left=used<lim;
+  return`<div class="card"><b>${esc(t)}</b><div class="muted">${live?"Opened. You can still view it for a short time.":!rel?"Not released yet":left?(lim>=99?"Ready to check":`Ready to check (${used} of ${lim} used)`):"All your checks for this term are used. Ask the school if you need another."}</div>${rel&&!me.blocked&&(live||left)?`<button onclick="openTerm('${esc(t)}')">${live?"Continue viewing":"Check result"}</button>`:""}</div>`}).join("")}`}
+window.renderStudentHome=renderStudentHome;
+window.openTerm=t=>{
+ const {ck,used,live}=ckInfo(t),lim=LIM();
+ const go=async()=>{try{
+  const ref=doc(db,"schools",sid,"checks",user.uid+"__"+dk(t));
+  if(!live){if(!ck)await setDoc(ref,{uid:user.uid,cls:me.cls,term:t,name:me.name,opened:serverTimestamp(),count:1});else await updateDoc(ref,{count:used+1,opened:serverTimestamp()})}
+  const rq=await getDocs(query(collection(db,"schools",sid,"results"),where("uid","==",user.uid),where("term","==",t)));
+  const rp=await getDoc(doc(db,"schools",sid,"reports",user.uid+"__"+dk(t)));
+  results=rq.docs.map(d=>({id:d.id,...d.data()}));ui.term=t;ui.open=true;
+  const rep=rp.exists()?rp.data():null;
+  $("app").innerHTML=cardHTML(me,results,rep&&rep.pos,rep&&rep.size,false)+`<button class="ghost noprint" onclick="renderStudentHome()">Close</button>`;window.scrollTo(0,0)
+ }catch(e){toast(e.code=="permission-denied"?"This result cannot be opened now. It may not be released, or your checks are used up. Please ask the school.":errMsg(e),7000)}};
+ if(live)go();else ask(lim>=99?"Open this result now? You will have 10 minutes to read and print it.":lim==1?"You can check this result only one time. After you open it you will have 10 minutes to read and print it. Open it now?":`You have ${lim-used} check(s) left for this term. Opening now uses one, and you will have 10 minutes to read and print. Open it now?`,go)};
 
 // ---------- platform owner ----------
 function showPlatform(){
@@ -302,7 +336,7 @@ function showPlatform(){
  <button onclick="makeSchool()">Create school</button></div><h2>All schools</h2><div id="sl">Loading…</div>`;
  sub("s",onSnapshot(collection(db,"schools"),q=>{schools=q.docs.map(d=>({id:d.id,...d.data()}));renderSchools()},e=>toast(errMsg(e),5000)))}
 const slink=id=>location.origin+location.pathname+"?s="+id;
-function renderSchools(){const el=$("sl");if(!el)return;el.innerHTML=schools.length?schools.map(s=>`<div class="card"><b>${esc(s.name)}</b>${s.paused?' <span style="color:#ff9800">⏸ PAUSED</span>':""}<input readonly value="${esc(slink(s.id))}" onclick="this.select()"><div class="row" style="margin-top:8px"><a href="${esc(slink(s.id))}" target="_blank"><button class="sm" style="width:100%;padding:10px">OPEN</button></a><button class="sm" style="background:#ff9800;padding:10px" onclick="pauseSchool('${esc(s.id)}',${s.paused?"true":"false"})">${s.paused?"▶ RESUME":"⏸ PAUSE"}</button></div><button class="red" onclick="delSchool('${esc(s.id)}')">Delete school</button></div>`).join(""):"None yet"}
+function renderSchools(){const el=$("sl");if(!el)return;el.innerHTML=schools.length?schools.map(s=>`<div class="card"><b>${esc(s.name)}</b>${s.paused?' <span style="color:#ff9800">⏸ PAUSED</span>':""}<input readonly value="${esc(slink(s.id))}" onclick="this.select()"><label>Most result checks per student per term (you pay for reads)</label><select onchange="setMax('${esc(s.id)}',this.value)">${[1,2,3,5,10,99].map(n=>`<option value="${n}"${n==Number(s.maxChecks||1)?" selected":""}>${n>=99?"No limit":n}</option>`).join("")}</select><div class="row" style="margin-top:8px"><a href="${esc(slink(s.id))}" target="_blank"><button class="sm" style="width:100%;padding:10px">OPEN</button></a><button class="sm" style="background:#ff9800;padding:10px" onclick="pauseSchool('${esc(s.id)}',${s.paused?"true":"false"})">${s.paused?"▶ RESUME":"⏸ PAUSE"}</button></div><button class="red" onclick="delSchool('${esc(s.id)}')">Delete school</button></div>`).join(""):"None yet"}
 window.makeSchool=async()=>{const k=$("ks").value.trim().toLowerCase().replace(/[^a-z0-9-]/g,""),n=$("kn").value.trim(),an=$("ka").value.trim(),ph=normPhone($("kp").value),pin=$("kx").value.trim();
  if(!k||!n||!an||ph.length<11||!validPin(pin))return toast("Fill every box. PIN must be 4 to 8 digits.");
  if(schools.some(s=>s.id==k))return toast("That link name is taken");
@@ -311,6 +345,7 @@ window.makeSchool=async()=>{const k=$("ks").value.trim().toLowerCase().replace(/
   await setDoc(doc(db,"schools",k,"members",uid),{uid,name:an,phone:ph,role:"admin",ts:serverTimestamp()});
   await setDoc(doc(db,"userSchools",uid,"schools",k),{role:"admin",sname:n});
   ["ks","kn","ka","kp","kx"].forEach(i=>$(i).value="");toast("School created. Send the admin their link, phone number and PIN.",6000)}catch(e){toast("Could not create: "+errMsg(e),7000)}};
+window.setMax=(id,v)=>{const sc=schools.find(x=>x.id==id),n=Number(v);updateDoc(doc(db,"schools",id),{maxChecks:n,checks:Math.min(Number(sc&&sc.checks||1),n)}).then(()=>toast("Saved")).catch(e=>toast(errMsg(e)))};
 window.pauseSchool=(id,cur)=>updateDoc(doc(db,"schools",id),{paused:!cur}).then(()=>toast(cur?"Resumed":"Paused")).catch(e=>toast(errMsg(e)));
 window.delSchool=id=>ask("Delete this school? Its link stops working. (Its stored scores stay in the database.)",()=>deleteDoc(doc(db,"schools",id)).catch(e=>toast(errMsg(e))));
 </script></body></html>
