@@ -29,6 +29,11 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px 6px;b
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
 nav button{margin:0;border-radius:0;background:transparent;color:var(--mute);padding:10px 4px;font-size:12px;flex:1}
 nav button[aria-selected=true]{color:var(--brand);box-shadow:inset 0 3px 0 var(--brand)}
+.sheet{border:4px double var(--brand);outline:1px solid var(--gold);outline-offset:-9px;padding:20px 18px}
+.sheet table{border:1px solid var(--ink);border-collapse:collapse}
+.sheet th,.sheet td{border:1px solid var(--line)}
+.sheet th{background:var(--bg)}
+.logo{width:64px;height:64px;object-fit:contain;display:block;margin:0 auto 4px}
 .hide{display:none!important}.muted{color:var(--mute);font-size:13px}
 .sum{background:var(--bg);border-radius:8px;padding:10px;margin-top:10px;font-size:13px}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.stats div{background:var(--bg);border-radius:8px;padding:8px;text-align:center}.stats b{display:block;font-size:20px}.stats span{font-size:11px;color:var(--mute)}
@@ -39,7 +44,7 @@ nav button[aria-selected=true]{color:var(--brand);box-shadow:inset 0 3px 0 var(-
 th.sj{white-space:normal;min-width:56px;max-width:74px;font-size:11px;text-align:center;line-height:1.15}td.sj{text-align:center}
 .bsheet{page:land}
 @page land{size:landscape}
-@media print{header,nav,.noprint,.toast{display:none!important}body{background:#fff;color:#000;padding:0}.card{border:0}:root{--bg:#fff;--surface:#fff;--ink:#000;--line:#bbb}}
+@media print{header,nav,.noprint,.toast{display:none!important}body{background:#fff;color:#000;padding:0}.card:not(.sheet){border:0}.sheet{border:4px double #000;outline:1px solid #000;outline-offset:-9px;padding:20px 18px}.sheet th,.sheet td{border:1px solid #444}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}:root{--bg:#fff;--surface:#fff;--ink:#000;--line:#bbb}}
 </style></head>
 <body>
 <header><div class="crest" id="crest">🎓</div><div><h1 id="sch">School Results Portal</h1><small>Results portal</small></div><button id="outBtn" class="hide noprint" onclick="logout()">Log out</button></header>
@@ -79,12 +84,17 @@ const ALPHA="ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 function genCode(){const a=new Uint8Array(8);crypto.getRandomValues(a);return [...a].map(x=>ALPHA[x%ALPHA.length]).join("")}
 const fmtCode=c=>c.slice(0,4)+"-"+c.slice(4),normCode=v=>String(v||"").toUpperCase().replace(/[^A-Z0-9]/g,""),codeEmail=c=>c.toLowerCase()+"@code.results.app",codePw=c=>"code-"+c;
 function copyText(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast("Copied")).catch(()=>toast("Could not copy. Select and copy by hand."))}
+const caMax=()=>Math.min(60,Math.max(0,Number(SC&&SC.caMax!==undefined?SC.caMax:40))),exMax=()=>100-caMax();
+const logoOk=()=>SC&&typeof SC.logo=="string"&&SC.logo.startsWith("data:image/");
+const logoHTML=()=>logoOk()?`<img class="logo" src="${SC.logo}" alt="School logo">`:"";
+const TCOM={A1:"An excellent result. Keep it up.",B2:"A very good result. Keep working hard.",B3:"A good result. You can do even better.",C4:"A fair result. Put in more effort.",C5:"A fair result. Put in more effort.",C6:"An average result. More effort is needed.",D7:"A weak result. Work harder and ask for help.",E8:"A weak result. Work harder and ask for help.",F9:"A poor result. Serious improvement is needed."};
+const PCOM={A1:"Well done. Maintain the standard.",B2:"Well done. Maintain the standard.",B3:"Good performance. Aim higher next term.",C4:"Fair performance. Aim higher next term.",C5:"Fair performance. Aim higher next term.",C6:"Fair performance. Aim higher next term.",D7:"Improvement is needed. Parents should support closely.",E8:"Improvement is needed. Parents should support closely.",F9:"Improvement is needed. Parents should support closely."};
 const MAXC=()=>Math.max(1,Number(SC&&SC.maxChecks||1)),LIM=()=>Math.max(1,Math.min(Number(SC&&SC.checks||1),MAXC())),limLabel=()=>LIM()>=99?"no limit":LIM();
 function subjects(){return SC&&SC.subjects&&SC.subjects.length?SC.subjects:SUBJECTS}
 function errMsg(e){const c=e&&e.code||"";if(/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c))return"Wrong phone number or PIN";if(c=="auth/too-many-requests")return"Too many attempts. Wait a few minutes and try again.";if(c=="permission-denied")return"No permission for that action";return c||(e&&e.message)||"Something went wrong"}
 function unsubAll(){for(const k in subs){try{subs[k]()}catch(e){}}subs={}}
 function sub(k,fn){if(subs[k])subs[k]();subs[k]=fn}
-function applyHeader(){$("sch").textContent=SC?SC.name:(adminMode?"Platform Admin":"School Results Portal");document.title=SC?SC.name+" Results":"School Results Portal";$("crest").textContent=SC?SC.name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase():"🎓"}
+function applyHeader(){$("sch").textContent=SC?SC.name:(adminMode?"Platform Admin":"School Results Portal");document.title=SC?SC.name+" Results":"School Results Portal";if(logoOk())$("crest").innerHTML=`<img src="${SC.logo}" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:50%;background:#fff">`;else $("crest").textContent=SC?SC.name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase():"🎓"}
 
 // ---------- accounts without logging the admin out ----------
 async function createAccount(phone,pin){
@@ -161,39 +171,42 @@ function computeReports(cls,arr,terms){const out=[];for(const t of (terms||TERMS
 async function commit(ops){for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);ops.slice(i,i+400).forEach(o=>o.del?b.delete(o.ref):b.set(o.ref,o.data));await b.commit()}}
 
 // ---------- staff (admin / teacher) ----------
-let memCls=[],memStaff=[],checks=[],releases=[];
+let memCls=[],memStaff=[],checks=[],releases=[],remarks=[],locks=[],lastCard=null;
 function mergeMembers(){members=[...memCls,...memStaff]}
 function startStaff(){
  sub("ms",onSnapshot(query(collection(db,"schools",sid,"members"),where("role","in",["admin","teacher"])),q=>{memStaff=q.docs.map(d=>({id:d.id,...d.data()}));mergeMembers();refresh()},e=>toast(errMsg(e),5000)));
 
  sub("rel",onSnapshot(collection(db,"schools",sid,"releases"),q=>{releases=q.docs.map(d=>d.id);refresh()},()=>{}));
+ sub("lk",onSnapshot(collection(db,"schools",sid,"locks"),q=>{locks=q.docs.map(d=>d.id);refresh()},()=>{}));
  subResults();showStaff()}
 // loads only the class being viewed (keeps reads low for big schools)
 function subResults(){
  memCls=[];results=[];mergeMembers();
  sub("m",onSnapshot(query(collection(db,"schools",sid,"members"),where("cls","==",ui.cls)),q=>{memCls=q.docs.map(d=>({id:d.id,...d.data()}));mergeMembers();refresh()},e=>toast(errMsg(e),5000)));
+ sub("rm",onSnapshot(query(collection(db,"schools",sid,"remarks"),where("cls","==",ui.cls)),q=>{remarks=q.docs.map(d=>({id:d.id,...d.data()}));refresh()},()=>{}));
  sub("c",onSnapshot(query(collection(db,"schools",sid,"checks"),where("cls","==",ui.cls)),q=>{checks=q.docs.map(d=>({id:d.id,...d.data()}));refresh()},()=>{}));
  sub("r",onSnapshot(query(collection(db,"schools",sid,"results"),where("cls","==",ui.cls)),q=>{results=q.docs.map(d=>({id:d.id,...d.data()}));refresh()},e=>toast(errMsg(e),5000)))}
 window.setCls=c=>{ui.cls=c;subResults();showStaff()};
-const TABS=[["board","📊","Broadsheet"],["enter","✏️","Scores"],["stu","👩‍🎓","People"],["set","⚙️","Settings"]];
+const TABS=[["board","📊","Broadsheet"],["enter","✏️","Scores"],["stu","👩‍🎓","People"],["rem","💬","Comments"],["set","⚙️","Settings"]];
 window.go=t=>{tab=t;ui.card=false;showStaff()};
 function showStaff(){$("nav").classList.remove("hide");
  $("nav").innerHTML=TABS.map(t=>`<button role="tab" aria-selected="${t[0]==tab}" onclick="go('${t[0]}')"><div>${t[1]}</div>${t[2]}</button>`).join("");
- ({board,enter,stu,set})[tab]();window.scrollTo(0,0)}
-function refresh(){if(!me||role=="student"||ui.card)return;if(tab=="board")board();else if(tab=="stu")stu();else if(tab=="enter"&&!(document.activeElement&&(document.activeElement.classList.contains("sc")||document.activeElement.id=="ns")))enter()}
+ ({board,enter,stu,rem,set})[tab]();window.scrollTo(0,0)}
+function refresh(){if(!me||role=="student"||ui.card)return;if(tab=="board")board();else if(tab=="stu")stu();else if(tab=="rem"&&!(document.activeElement&&["INPUT","TEXTAREA"].includes(document.activeElement.tagName)))rem();else if(tab=="enter"&&!(document.activeElement&&(document.activeElement.classList.contains("ca")||document.activeElement.classList.contains("ex")||document.activeElement.id=="ns")))enter()}
 
 function board(){
  const rows=rank(ui.cls,ui.term),all=ui.term=="All Terms",scope=results.filter(r=>all||r.term==ui.term),order=subjects();
  const SJ=[...new Set(scope.map(r=>r.subj))].sort((a,b)=>{const x=order.indexOf(a),y=order.indexOf(b);return(x<0?999:x)-(y<0?999:y)||a.localeCompare(b)});
  const cell=(st,sj)=>{const v=scope.filter(r=>r.uid==st.uid&&r.subj==sj);return v.length?v.reduce((a,b)=>a+b.score,0):null};
- $("app").innerHTML=`<div class="card bsheet"><h2>Cumulative broadsheet</h2><div class="noprint row">
+ $("app").innerHTML=`<div class="card sheet bsheet"><h2>Cumulative broadsheet</h2><div class="noprint row">
  <div><label>Class</label><select onchange="setCls(this.value)">${opts(CLASSES,ui.cls)}</select></div>
  <div><label>Term</label><select onchange="ui.term=this.value;board()">${opts(TERMS,ui.term)}</select></div></div>
  ${role=="admin"?(()=>{const on=releases.includes(dk(ui.cls)+"__"+dk(ui.term));return`<button class="noprint ${on?"":"ghost"}" onclick="toggleRelease()">${on?"✅ Released to students (tap to hide)":"Release "+esc(ui.term)+" results to "+esc(ui.cls)+" students"}</button>`})():""}
- <h3 style="text-align:center;margin-top:14px">${esc(SC.name)}<br>${esc(ui.cls)} · ${esc(ui.term)} · ${esc(SC.session||"")}</h3>
+ <h3 style="text-align:center;margin-top:14px">${logoHTML()}${esc(SC.name)}<br>${esc(ui.cls)} · ${esc(ui.term)} · ${esc(SC.session||"")}</h3>
   <div class="scroll"><table><thead><tr><th>Pos</th><th>Name</th>${SJ.map(j=>`<th class="sj">${esc(j)}</th>`).join("")}<th>Total</th><th>Out of</th><th>%</th><th>Grade</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${posB(r.pos)}</td><td>${esc(r.st.name)}</td>${SJ.map(j=>{const c=cell(r.st,j);return`<td class="sj"${c!==null&&!all&&c<40?' style="color:var(--red);font-weight:700"':""}>${c===null?"-":c}</td>`}).join("")}<td><b>${r.total}</b></td><td>${r.max}</td><td><b>${r.perc.toFixed(1)}</b></td><td>${gb(r.g)}</td></tr>`).join("")||`<tr><td colspan="${6+SJ.length}" class="muted">No students in this class yet. Add them in People.</td></tr>`}</tbody></table></div>
  ${SJ.length?"":`<p class="muted">No scores entered yet for this term.</p>`}
  <div class="sum">Students: ${rows.length} · Class average: ${rows.length?(rows.reduce((a,b)=>a+b.perc,0)/rows.length).toFixed(1):0}%</div>
+ <button class="ghost noprint" style="border-color:#25D366" onclick="waView()">📲 Send results to parents on WhatsApp</button>
  <button class="ghost noprint" onclick="recalc()">Recalculate every student's position</button>
  <button class="noprint" onclick="window.print()">Print / Save as PDF</button>
  <div class="sigs"><div>Class teacher${(SC.teachers||{})[ui.cls]?": "+esc(SC.teachers[ui.cls]):""}</div><div>Principal${SC.principal?": "+esc(SC.principal):""}</div></div></div>`}
@@ -203,27 +216,49 @@ window.toggleRelease=async()=>{const id=dk(ui.cls)+"__"+dk(ui.term),on=releases.
 window.recalc=async()=>{try{await commit(computeReports(ui.cls,results));toast("Positions updated for "+ui.cls)}catch(e){toast("Could not update: "+errMsg(e),5000)}};
 
 function enter(){
- const list=students(ui.cls),SJ=subjects();if(!SJ.includes(ui.subj))ui.subj=SJ[0];
+ const list=students(ui.cls),SJ=subjects(),CA=caMax(),EX=exMax();if(!SJ.includes(ui.subj))ui.subj=SJ[0];
+ const locked=locks.includes(dk(ui.cls)+"__"+dk(ui.term)),can=!locked||role=="admin";
  $("app").innerHTML=`<div class="card"><h2>Enter scores for a class</h2>
  <label>Class</label><select onchange="setCls(this.value);">${opts(CLASSES,ui.cls)}</select>
  <div class="row"><div><label>Term</label><select onchange="ui.term=this.value;enter()">${opts(TERMS,TERMS.includes(ui.term)?ui.term:TERMS[0])}</select></div>
  <div><label>Subject</label><select onchange="ui.subj=this.value;enter()">${opts(SJ,ui.subj)}</select></div></div>
  <div class="row" style="margin-top:10px;align-items:center"><input id="ns" placeholder="New subject e.g Data Processing" style="margin:0"><button class="sm" style="padding:11px" onclick="addSubj()">➕ Add subject</button></div>
- ${role=="admin"?`<button class="sm ghost" style="margin-top:8px" onclick="delSubj()">Remove "${esc(ui.subj)}" from the list</button>`:""}
- ${list.length?`<table style="margin-top:10px"><thead><tr><th>Student</th><th style="width:90px">Score</th></tr></thead><tbody>${list.map((s,i)=>{const r=results.find(r=>r.uid==s.uid&&r.subj==ui.subj&&r.term==ui.term);return`<tr><td>${esc(s.name)}</td><td><input class="sc" data-i="${i}" type="number" min="0" max="100" inputmode="numeric" value="${r?r.score:""}" aria-label="Score for ${esc(s.name)}" style="margin:0"></td></tr>`}).join("")}</tbody></table><button onclick="saveScores()">Save scores</button>`:`<p class="muted">No students in ${esc(ui.cls)} yet.</p>`}</div>`}
+ ${role=="admin"?`<button class="sm ghost" style="margin-top:8px" onclick="delSubj()">Remove "${esc(ui.subj)}" from the list</button> <button class="sm ghost" style="margin-top:8px" onclick="toggleLock()">${locked?"🔓 Unlock scores":"🔒 Lock scores for this class and term"}</button>`:""}
+ ${locked?`<p style="color:var(--red)">🔒 Scores for ${esc(ui.cls)} ${esc(ui.term)} are locked${role=="admin"?". You can still edit as admin.":". Ask the admin to unlock."}</p>`:""}
+ ${list.length?`<table style="margin-top:10px"><thead><tr><th>Student</th><th style="width:70px">CA /${CA}</th><th style="width:70px">Exam /${EX}</th><th style="width:48px">Total</th></tr></thead><tbody>${list.map((s,i)=>{const r=results.find(r=>r.uid==s.uid&&r.subj==ui.subj&&r.term==ui.term),ca=r?(r.ca!==undefined?r.ca:""):"",ex=r?(r.exam!==undefined?r.exam:r.score):"";
+  return`<tr data-i="${i}"><td>${esc(s.name)}</td><td><input class="ca" type="number" min="0" max="${CA}" inputmode="numeric" value="${ca}" ${can?"":"disabled"} oninput="updTot(this)" aria-label="CA score for ${esc(s.name)}" style="margin:0;padding:8px"></td><td><input class="ex" type="number" min="0" max="${EX}" inputmode="numeric" value="${ex}" ${can?"":"disabled"} oninput="updTot(this)" aria-label="Exam score for ${esc(s.name)}" style="margin:0;padding:8px"></td><td class="tot"><b>${r?r.score:""}</b></td></tr>`}).join("")}</tbody></table>${can?`<button onclick="saveScores()">Save scores</button>`:""}`:`<p class="muted">No students in ${esc(ui.cls)} yet.</p>`}</div>`}
 window.enter=enter;
+window.updTot=el=>{const tr=el.closest("tr"),a=tr.querySelector(".ca").value,b=tr.querySelector(".ex").value;tr.querySelector(".tot").innerHTML=a===""&&b===""?"":"<b>"+((Number(a)||0)+(Number(b)||0))+"</b>"};
 window.addSubj=async()=>{const v=$("ns").value.trim().replace(/\s+/g," ").slice(0,40);if(!v)return toast("Type the subject name");
  if(subjects().some(x=>x.toLowerCase()==v.toLowerCase()))return toast("That subject is already in the list");
  try{await updateDoc(doc(db,"schools",sid),{subjects:[...subjects(),v]});ui.subj=v;toast("Subject added");enter()}catch(e){toast("Could not add: "+errMsg(e),5000)}};
 window.delSubj=()=>ask(`Remove "${ui.subj}" from the list? Scores already saved are kept and still show.`,async()=>{try{await updateDoc(doc(db,"schools",sid),{subjects:subjects().filter(x=>x!=ui.subj)});toast("Removed");enter()}catch(e){toast(errMsg(e),5000)}});
+window.toggleLock=async()=>{const id=dk(ui.cls)+"__"+dk(ui.term),on=locks.includes(id),ref=doc(db,"schools",sid,"locks",id);
+ try{if(on)await deleteDoc(ref);else await setDoc(ref,{cls:ui.cls,term:ui.term,ts:serverTimestamp()});toast(on?"Scores unlocked":"Scores locked. Teachers can no longer change them.");enter()}catch(e){toast(errMsg(e),5000)}};
 window.saveScores=async()=>{
- const list=students(ui.cls);let arr=results.slice(),ops=[],bad=0,n=0;
- document.querySelectorAll(".sc").forEach(inp=>{const st=list[+inp.dataset.i],v=inp.value.trim(),id=st.uid+"__"+dk(ui.term)+"__"+dk(ui.subj),old=arr.find(r=>r.id==id),ref=doc(db,"schools",sid,"results",id);
-  if(v===""){if(old){ops.push({ref,del:true});arr=arr.filter(r=>r.id!=id)}return}
-  const sc=Number(v);if(isNaN(sc)||sc<0||sc>100){bad++;return}
-  if(!old||old.score!==sc){const r={uid:st.uid,cls:ui.cls,term:ui.term,subj:ui.subj,score:sc};ops.push({ref,data:r});arr=arr.filter(x=>x.id!=id);arr.push({id,...r})}n++});
- try{await commit(ops);await commit(computeReports(ui.cls,arr));toast(bad?`Saved. ${bad} score(s) skipped: use 0 to 100.`:`Saved ${n} score(s). Students can see their results now.`)}catch(e){toast("Could not save: "+errMsg(e),5000)}};
+ const list=students(ui.cls),CA=caMax(),EX=exMax();let arr=results.slice(),ops=[],bad=0,n=0;
+ document.querySelectorAll("#app tr[data-i]").forEach(tr=>{const st=list[+tr.dataset.i],cv=tr.querySelector(".ca").value.trim(),ev=tr.querySelector(".ex").value.trim(),id=st.uid+"__"+dk(ui.term)+"__"+dk(ui.subj),old=arr.find(r=>r.id==id),ref=doc(db,"schools",sid,"results",id);
+  if(cv===""&&ev===""){if(old){ops.push({ref,del:true});arr=arr.filter(r=>r.id!=id)}return}
+  const ca=cv===""?0:Number(cv),ex=ev===""?0:Number(ev);
+  if(isNaN(ca)||isNaN(ex)||ca<0||ex<0||ca>CA||ex>EX){bad++;return}
+  const sc=ca+ex;
+  if(!old||old.score!==sc||old.ca!==ca||old.exam!==ex){const r={uid:st.uid,cls:ui.cls,term:ui.term,subj:ui.subj,score:sc,ca,exam:ex};ops.push({ref,data:r});arr=arr.filter(x=>x.id!=id);arr.push({id,...r})}n++});
+ try{await commit(ops);await commit(computeReports(ui.cls,arr));toast(bad?`Saved. ${bad} row(s) skipped: CA must be 0 to ${CA} and Exam 0 to ${EX}.`:`Saved ${n} score(s).`)}catch(e){toast("Could not save: "+errMsg(e),5000)}};
 
+function rem(){
+ const list=students(ui.cls),ad=role=="admin",rms=Object.fromEntries(remarks.filter(r=>r.term==ui.term).map(r=>[r.uid,r])),days=(remarks.find(r=>r.term==ui.term&&r.daysOpen)||{}).daysOpen||"";
+ $("app").innerHTML=`<div class="card"><h2>Attendance and comments</h2>
+ <label>Class</label><select onchange="setCls(this.value)">${opts(CLASSES,ui.cls)}</select>
+ <label>Term</label><select onchange="ui.term=this.value;rem()">${opts(TERMS,TERMS.includes(ui.term)?ui.term:TERMS[0])}</select>
+ <label>Times the school opened this term</label><input id="rd" type="number" min="0" inputmode="numeric" value="${days}">
+ <button class="ghost" onclick="autoComments()">✨ Fill empty comments from results</button></div>
+ ${list.length?list.map((s,i)=>{const r=rms[s.uid]||{};return`<div class="card" data-i="${i}"><b>${esc(s.name)}</b><label>Times present</label><input class="rp" type="number" min="0" inputmode="numeric" value="${r.present??""}"><label>Class teacher's comment</label><input class="rtc" maxlength="200" value="${esc(r.tc||"")}">${ad?`<label>Principal's comment</label><input class="rpc" maxlength="200" value="${esc(r.pc||"")}">`:`<p class="muted">Principal's comment: ${esc(r.pc||"-")}</p>`}</div>`}).join("")+`<button onclick="saveRem()">Save attendance and comments</button>`:`<div class="card"><p class="muted">No students in ${esc(ui.cls)} yet.</p></div>`}`}
+window.rem=rem;
+window.autoComments=()=>{const rk=rank(ui.cls,ui.term),list=students(ui.cls);document.querySelectorAll("#app [data-i]").forEach(el=>{const st=list[+el.dataset.i],r=rk.find(x=>x.st.uid==st.uid);if(!r||!r.n)return;const tc=el.querySelector(".rtc"),pc=el.querySelector(".rpc");if(tc&&!tc.value.trim())tc.value=TCOM[r.g];if(pc&&!pc.value.trim())pc.value=PCOM[r.g]});toast("Comments filled in. Check them, then tap Save.")};
+window.saveRem=async()=>{const list=students(ui.cls),days=parseInt($("rd").value)||0,ops=[];
+ document.querySelectorAll("#app [data-i]").forEach(el=>{const st=list[+el.dataset.i],old=remarks.find(r=>r.uid==st.uid&&r.term==ui.term)||{},pcEl=el.querySelector(".rpc"),pr=parseInt(el.querySelector(".rp").value),present=isNaN(pr)?0:(days?Math.min(pr,days):pr);
+  ops.push({ref:doc(db,"schools",sid,"remarks",st.uid+"__"+dk(ui.term)),data:{uid:st.uid,cls:ui.cls,term:ui.term,daysOpen:days,present,tc:el.querySelector(".rtc").value.trim().slice(0,200),pc:pcEl?pcEl.value.trim().slice(0,200):(old.pc||""),ts:serverTimestamp()}})});
+ try{await commit(ops);toast("Saved")}catch(e){toast("Could not save: "+errMsg(e),5000)}};
 function stu(){
  const ad=role=="admin",list=students(ui.cls),staff=members.filter(m=>m.role!="student");
  $("app").innerHTML=`<div class="card"><h2>Add a student</h2>
@@ -271,32 +306,53 @@ function set(){const T=SC.teachers||{},ad=role=="admin";
  <label>Principal's name</label><input id="cp" value="${esc(SC.principal||"")}">
  <label>Class</label><select onchange="ui.cls=this.value;set()">${opts(CLASSES,ui.cls)}</select>
  <label>Class teacher for this class</label><input id="ct" value="${esc(T[ui.cls]||"")}">
+ <label>Marks split</label><select id="cm">${[20,30,40].map(n=>`<option value="${n}"${n==caMax()?" selected":""}>CA ${n} + Exam ${100-n}</option>`).join("")}</select>
+ <h3 style="margin-top:14px">School logo</h3>${logoHTML()}<input id="lg" type="file" accept="image/*"><div class="row"><button onclick="saveLogo()">Upload logo</button><button class="ghost" onclick="clearLogo()">Remove</button></div>
  <label>Result checks allowed per student per term</label><select id="cn">${[1,2,3,5,10,99].filter(n=>n<=MAXC()).map(n=>`<option value="${n}"${n==LIM()?" selected":""}>${n>=99?"No limit":n}</option>`).join("")}</select>
  <p class="muted">Your plan allows up to ${MAXC()>=99?"no limit":MAXC()}. Ask the platform owner if you need more.</p>
  <button onclick="saveCfg()">Save details</button></div>`:""}
  <div class="card"><h2>Change my PIN</h2><label>New PIN (4 to 8 digits)</label><input id="np" inputmode="numeric" autocomplete="new-password"><button onclick="chPin()">Save PIN</button>
  <p class="muted">If you forget your PIN, ask your school admin to remove you and add you again.</p></div>`}
 window.set=set;
-window.saveCfg=async()=>{const t=Object.assign({},SC.teachers||{});t[ui.cls]=$("ct").value.trim();try{await updateDoc(doc(db,"schools",sid),{session:$("cs").value.trim(),principal:$("cp").value.trim(),teachers:t,checks:Number($("cn").value)||1});toast("Details saved")}catch(e){toast(errMsg(e),5000)}};
+function compressLogo(file,max){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),w=Math.round(im.width*k),h=Math.round(im.height*k),c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(im,0,0,w,h);res(c.toDataURL("image/png"))};im.onerror=rej;im.src=r.result};r.onerror=rej;r.readAsDataURL(file)})}
+window.saveLogo=async()=>{const f=$("lg").files[0];if(!f)return toast("Choose a picture first");
+ try{let d=await compressLogo(f,220);if(d.length>150000)d=await compressLogo(f,140);if(d.length>180000)return toast("That picture is too detailed. Try a simpler logo.",5000);await updateDoc(doc(db,"schools",sid),{logo:d});toast("Logo saved");setTimeout(set,400)}catch(e){toast(errMsg(e),5000)}};
+window.clearLogo=async()=>{try{await updateDoc(doc(db,"schools",sid),{logo:""});toast("Logo removed");setTimeout(set,400)}catch(e){toast(errMsg(e),5000)}};
+window.saveCfg=async()=>{const t=Object.assign({},SC.teachers||{});t[ui.cls]=$("ct").value.trim();try{await updateDoc(doc(db,"schools",sid),{session:$("cs").value.trim(),principal:$("cp").value.trim(),teachers:t,checks:Number($("cn").value)||1,caMax:Number($("cm").value)});toast("Details saved")}catch(e){toast(errMsg(e),5000)}};
 window.chPin=async()=>{const v=$("np").value.trim();if(!validPin(v))return toast("PIN must be 4 to 8 digits");if(user.email&&!user.email.endsWith("@phone.results.app"))return toast("Change this password in Firebase instead");
  try{await updatePassword(user,pinPw(v));$("np").value="";toast("PIN changed")}catch(e){toast(e.code=="auth/requires-recent-login"?"Please log out, log in again, then change your PIN":errMsg(e),5000)}};
 
 // ---------- report card (student view and staff view) ----------
-function cardHTML(st,my,pos,size,showBack){
- const all=ui.term=="All Terms",n=my.length,total=my.reduce((a,b)=>a+b.score,0),avg=n?total/n:0,g=grade(avg),tch=(SC.teachers||{})[st.cls]||"";
+function cardHTML(st,my,pos,size,showBack,rm){
+ lastCard={st,my,pos,size,rm,term:ui.term};
+ const n=my.length,total=my.reduce((a,b)=>a+b.score,0),avg=n?total/n:0,g=grade(avg),tch=(SC.teachers||{})[st.cls]||"",hasCA=my.some(r=>r.ca!==undefined);
  return`${showBack?`<button class="ghost noprint" style="margin:0 0 10px" onclick="ui.card=false;go('stu')">Back to people</button>`:""}
- <div class="card"><div style="text-align:center"><h2 style="margin:0">${esc(SC.name)}</h2><p class="muted" style="margin:2px 0">Student report card</p></div>
+ <div class="card sheet"><div style="text-align:center">${logoHTML()}<h2 style="margin:0">${esc(SC.name)}</h2><p class="muted" style="margin:2px 0">Student report card</p></div>
  ${showBack?`<div class="noprint"><label>Term</label><select onchange="ui.term=this.value;redraw()">${opts(TERMS,ui.term)}</select></div>`:""}
  <div class="info"><div><span>Name</span><b>${esc(st.name)}</b></div><div><span>Subjects</span><b>${n}</b></div><div><span>Class</span><b>${esc(st.cls)}</b></div><div><span>Session</span><b>${esc(SC.session||"-")}</b></div><div><span>Term</span><b>${esc(ui.term)}</b></div><div><span>Position</span><b>${n&&pos?ord(pos)+" of "+size:"-"}</b></div></div>
- <div class="scroll"><table><thead><tr>${all?"<th>Term</th>":""}<th>Subject</th><th>Score</th><th>Grade</th><th>Remark</th></tr></thead><tbody>${my.map(r=>`<tr>${all?"<td>"+esc(r.term)+"</td>":""}<td>${esc(r.subj)}</td><td>${r.score}</td><td>${gb(grade(r.score))}</td><td>${remark(grade(r.score))}</td></tr>`).join("")||`<tr><td colspan="5" class="muted">No results yet for ${esc(ui.term)}.</td></tr>`}</tbody></table></div>
+ <div class="scroll"><table><thead><tr><th>Subject</th><th>CA</th><th>Exam</th><th>Total</th><th>Grade</th><th>Remark</th></tr></thead><tbody>${my.slice().sort((a,b)=>a.subj.localeCompare(b.subj)).map(r=>`<tr><td>${esc(r.subj)}</td><td>${r.ca!==undefined?r.ca:"-"}</td><td>${r.exam!==undefined?r.exam:"-"}</td><td><b>${r.score}</b></td><td>${gb(grade(r.score))}</td><td>${remark(grade(r.score))}</td></tr>`).join("")||`<tr><td colspan="6" class="muted">No results yet for ${esc(ui.term)}.</td></tr>`}</tbody></table></div>
+ ${hasCA?`<p class="muted" style="margin:4px 0 0">CA = continuous assessment, Exam = examination. Total = CA + Exam.</p>`:""}
  <div class="stats"><div><b>${total}</b><span>Total of ${n*100}</span></div><div><b>${n?avg.toFixed(1)+"%":"-"}</b><span>Average</span></div><div><b>${n?g:"-"}</b><span>Grade</span></div></div>
+ <div class="info"><div><span>Times school opened</span><b>${rm&&rm.daysOpen?rm.daysOpen:"-"}</b></div><div><span>Times present</span><b>${rm&&rm.daysOpen?(rm.present||0):"-"}</b></div></div>
+ <div class="sum"><b>Class teacher's comment</b><br>${esc(rm&&rm.tc||"-")}</div>
+ <div class="sum"><b>Principal's comment</b><br>${esc(rm&&rm.pc||"-")}</div>
  <div class="sigs"><div>Class teacher${tch?": "+esc(tch):""}</div><div>Principal${SC.principal?": "+esc(SC.principal):""}</div></div>
+ <button class="noprint" style="background:#25D366" onclick="shareCard()">📲 Send to WhatsApp</button>
  <button class="noprint" onclick="window.print()">Print / Save as PDF</button></div>`}
+function waMessage(c){const n=c.my.length,total=c.my.reduce((a,b)=>a+b.score,0),avg=n?total/n:0;
+ const lines=c.my.slice().sort((a,b)=>a.subj.localeCompare(b.subj)).map(r=>`${r.subj}: ${r.ca!==undefined?`CA ${r.ca} + Exam ${r.exam} = `:""}${r.score} (${grade(r.score)})`);
+ return`*${SC.name}*\nReport card: *${c.st.name}* (${c.st.cls})\n${c.term}, ${SC.session||""}\n\n${lines.join("\n")||"No results yet"}\n\nTotal: ${total} of ${n*100}\nAverage: ${avg.toFixed(1)}% (${n?grade(avg):"-"})\nPosition: ${c.pos?ord(c.pos)+" of "+c.size:"-"}${c.rm&&c.rm.daysOpen?`\nAttendance: ${c.rm.present||0} of ${c.rm.daysOpen} days`:""}${c.rm&&c.rm.tc?`\n\nTeacher: ${c.rm.tc}`:""}${c.rm&&c.rm.pc?`\nPrincipal: ${c.rm.pc}`:""}`}
+window.shareCard=()=>{const c=lastCard;if(!c)return;const ph=role=="student"?"":String(c.st.phone||"");window.open("https://wa.me/"+ph+"?text="+encodeURIComponent(waMessage(c)),"_blank")};
+window.waView=()=>{ui.card=true;const rk=rank(ui.cls,ui.term);
+ $("app").innerHTML=`<button class="ghost noprint" style="margin:0 0 10px" onclick="go('board')">Back</button><div class="card"><h2>Send results on WhatsApp</h2><p class="muted">${esc(ui.cls)} · ${esc(ui.term)}. Tap Send beside a name. WhatsApp opens with that student's result ready to send to the parent. Only students with a saved parent phone number can be sent from here.</p>
+ <table><tbody>${rk.map(r=>`<tr><td>${esc(r.st.name)}</td><td style="text-align:right">${r.st.phone?`<button class="sm" style="background:#25D366" onclick="sendWa('${esc(r.st.uid)}')">Send</button>`:`<span class="muted">No phone</span>`}</td></tr>`).join("")||`<tr><td class="muted">No students yet.</td></tr>`}</tbody></table></div>`;window.scrollTo(0,0)};
+window.sendWa=uid=>{const st=members.find(m=>m.uid==uid);if(!st)return;const rk=rank(st.cls,ui.term),m=rk.find(r=>r.st.uid==uid),my=results.filter(r=>r.uid==uid&&r.term==ui.term),rm=remarks.find(r=>r.uid==uid&&r.term==ui.term);
+ window.open("https://wa.me/"+st.phone+"?text="+encodeURIComponent(waMessage({st,my,pos:m&&m.pos,size:rk.length,rm,term:ui.term})),"_blank")};
 let cardUid=null;
 window.card=uid=>{ui.card=true;cardUid=uid;if(ui.term=="All Terms")ui.term="1st Term";redraw()};
 window.redraw=()=>renderStaffCard();
 function renderStaffCard(){const st=members.find(m=>m.uid==cardUid);if(!st)return;const all=ui.term=="All Terms",my=results.filter(r=>r.uid==st.uid&&(all||r.term==ui.term)),rk=rank(st.cls,ui.term),m=rk.find(r=>r.st.uid==st.uid);
- $("app").innerHTML=cardHTML(st,my,m&&m.pos,rk.length,true);window.scrollTo(0,0)}
+ const rm=remarks.find(r=>r.uid==st.uid&&r.term==ui.term);$("app").innerHTML=cardHTML(st,my,m&&m.pos,rk.length,true,rm);window.scrollTo(0,0)}
 
 // ---------- student: limited checks per term ----------
 function startStudent(){
@@ -321,10 +377,10 @@ window.openTerm=t=>{
   const ref=doc(db,"schools",sid,"checks",user.uid+"__"+dk(t));
   if(!live){if(!ck)await setDoc(ref,{uid:user.uid,cls:me.cls,term:t,name:me.name,opened:serverTimestamp(),count:1});else await updateDoc(ref,{count:used+1,opened:serverTimestamp()})}
   const rq=await getDocs(query(collection(db,"schools",sid,"results"),where("uid","==",user.uid),where("term","==",t)));
-  const rp=await getDoc(doc(db,"schools",sid,"reports",user.uid+"__"+dk(t)));
+  const rp=await getDoc(doc(db,"schools",sid,"reports",user.uid+"__"+dk(t))),rmd=await getDoc(doc(db,"schools",sid,"remarks",user.uid+"__"+dk(t)));
   results=rq.docs.map(d=>({id:d.id,...d.data()}));ui.term=t;ui.open=true;
   const rep=rp.exists()?rp.data():null;
-  $("app").innerHTML=cardHTML(me,results,rep&&rep.pos,rep&&rep.size,false)+`<button class="ghost noprint" onclick="renderStudentHome()">Close</button>`;window.scrollTo(0,0)
+  $("app").innerHTML=cardHTML(me,results,rep&&rep.pos,rep&&rep.size,false,rmd.exists()?rmd.data():null)+`<button class="ghost noprint" onclick="renderStudentHome()">Close</button>`;window.scrollTo(0,0)
  }catch(e){toast(e.code=="permission-denied"?"This result cannot be opened now. It may not be released, or your checks are used up. Please ask the school.":errMsg(e),7000)}};
  if(live)go();else ask(lim>=99?"Open this result now? You will have 10 minutes to read and print it.":lim==1?"You can check this result only one time. After you open it you will have 10 minutes to read and print it. Open it now?":`You have ${lim-used} check(s) left for this term. Opening now uses one, and you will have 10 minutes to read and print. Open it now?`,go)};
 
