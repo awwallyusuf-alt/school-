@@ -90,6 +90,7 @@ const logoHTML=()=>logoOk()?`<img class="logo" src="${SC.logo}" alt="School logo
 const TCOM={A1:"An excellent result. Keep it up.",B2:"A very good result. Keep working hard.",B3:"A good result. You can do even better.",C4:"A fair result. Put in more effort.",C5:"A fair result. Put in more effort.",C6:"An average result. More effort is needed.",D7:"A weak result. Work harder and ask for help.",E8:"A weak result. Work harder and ask for help.",F9:"A poor result. Serious improvement is needed."};
 const PCOM={A1:"Well done. Maintain the standard.",B2:"Well done. Maintain the standard.",B3:"Good performance. Aim higher next term.",C4:"Fair performance. Aim higher next term.",C5:"Fair performance. Aim higher next term.",C6:"Fair performance. Aim higher next term.",D7:"Improvement is needed. Parents should support closely.",E8:"Improvement is needed. Parents should support closely.",F9:"Improvement is needed. Parents should support closely."};
 const MAXC=()=>Math.max(1,Number(SC&&SC.maxChecks||1)),LIM=()=>Math.max(1,Math.min(Number(SC&&SC.checks||1),MAXC())),limLabel=()=>LIM()>=99?"no limit":LIM();
+const classes=()=>SC&&Array.isArray(SC.classes)&&SC.classes.length?SC.classes:CLASSES;
 function subjects(){return SC&&SC.subjects&&SC.subjects.length?SC.subjects:SUBJECTS}
 function errMsg(e){const c=e&&e.code||"";if(/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c))return"Wrong phone number or PIN";if(c=="auth/too-many-requests")return"Too many attempts. Wait a few minutes and try again.";if(c=="permission-denied")return"No permission for that action";return c||(e&&e.message)||"Something went wrong"}
 function unsubAll(){for(const k in subs){try{subs[k]()}catch(e){}}subs={}}
@@ -178,6 +179,7 @@ function startStaff(){
 
  sub("rel",onSnapshot(collection(db,"schools",sid,"releases"),q=>{releases=q.docs.map(d=>d.id);refresh()},()=>{}));
  sub("lk",onSnapshot(collection(db,"schools",sid,"locks"),q=>{locks=q.docs.map(d=>d.id);refresh()},()=>{}));
+ if(!classes().includes(ui.cls))ui.cls=classes()[0];
  subResults();showStaff()}
 // loads only the class being viewed (keeps reads low for big schools)
 function subResults(){
@@ -192,14 +194,14 @@ window.go=t=>{tab=t;ui.card=false;showStaff()};
 function showStaff(){$("nav").classList.remove("hide");
  $("nav").innerHTML=TABS.map(t=>`<button role="tab" aria-selected="${t[0]==tab}" onclick="go('${t[0]}')"><div>${t[1]}</div>${t[2]}</button>`).join("");
  ({board,enter,stu,rem,set})[tab]();window.scrollTo(0,0)}
-function refresh(){if(!me||role=="student"||ui.card)return;if(tab=="board")board();else if(tab=="stu")stu();else if(tab=="rem"&&!(document.activeElement&&["INPUT","TEXTAREA"].includes(document.activeElement.tagName)))rem();else if(tab=="enter"&&!(document.activeElement&&(document.activeElement.classList.contains("ca")||document.activeElement.classList.contains("ex")||document.activeElement.id=="ns")))enter()}
+function refresh(){if(!me||role=="student"||ui.card)return;if(tab=="board")board();else if(tab=="stu"&&!(document.activeElement&&["INPUT","TEXTAREA"].includes(document.activeElement.tagName)))stu();else if(tab=="rem"&&!(document.activeElement&&["INPUT","TEXTAREA"].includes(document.activeElement.tagName)))rem();else if(tab=="enter"&&!(document.activeElement&&(document.activeElement.classList.contains("ca")||document.activeElement.classList.contains("ex")||document.activeElement.id=="ns")))enter()}
 
 function board(){
  const rows=rank(ui.cls,ui.term),all=ui.term=="All Terms",scope=results.filter(r=>all||r.term==ui.term),order=subjects();
  const SJ=[...new Set(scope.map(r=>r.subj))].sort((a,b)=>{const x=order.indexOf(a),y=order.indexOf(b);return(x<0?999:x)-(y<0?999:y)||a.localeCompare(b)});
  const cell=(st,sj)=>{const v=scope.filter(r=>r.uid==st.uid&&r.subj==sj);return v.length?v.reduce((a,b)=>a+b.score,0):null};
  $("app").innerHTML=`<div class="card sheet bsheet"><h2>Cumulative broadsheet</h2><div class="noprint row">
- <div><label>Class</label><select onchange="setCls(this.value)">${opts(CLASSES,ui.cls)}</select></div>
+ <div><label>Class</label><select onchange="setCls(this.value)">${opts(classes(),ui.cls)}</select></div>
  <div><label>Term</label><select onchange="ui.term=this.value;board()">${opts(TERMS,ui.term)}</select></div></div>
  ${role=="admin"?(()=>{const on=releases.includes(dk(ui.cls)+"__"+dk(ui.term));return`<button class="noprint ${on?"":"ghost"}" onclick="toggleRelease()">${on?"✅ Released to students (tap to hide)":"Release "+esc(ui.term)+" results to "+esc(ui.cls)+" students"}</button>`})():""}
  <h3 style="text-align:center;margin-top:14px">${logoHTML()}${esc(SC.name)}<br>${esc(ui.cls)} · ${esc(ui.term)} · ${esc(SC.session||"")}</h3>
@@ -219,7 +221,7 @@ function enter(){
  const list=students(ui.cls),SJ=subjects(),CA=caMax(),EX=exMax();if(!SJ.includes(ui.subj))ui.subj=SJ[0];
  const locked=locks.includes(dk(ui.cls)+"__"+dk(ui.term)),can=!locked||role=="admin";
  $("app").innerHTML=`<div class="card"><h2>Enter scores for a class</h2>
- <label>Class</label><select onchange="setCls(this.value);">${opts(CLASSES,ui.cls)}</select>
+ <label>Class</label><select onchange="setCls(this.value);">${opts(classes(),ui.cls)}</select>
  <div class="row"><div><label>Term</label><select onchange="ui.term=this.value;enter()">${opts(TERMS,TERMS.includes(ui.term)?ui.term:TERMS[0])}</select></div>
  <div><label>Subject</label><select onchange="ui.subj=this.value;enter()">${opts(SJ,ui.subj)}</select></div></div>
  <div class="row" style="margin-top:10px;align-items:center"><input id="ns" placeholder="New subject e.g Data Processing" style="margin:0"><button class="sm" style="padding:11px" onclick="addSubj()">➕ Add subject</button></div>
@@ -248,7 +250,7 @@ window.saveScores=async()=>{
 function rem(){
  const list=students(ui.cls),ad=role=="admin",rms=Object.fromEntries(remarks.filter(r=>r.term==ui.term).map(r=>[r.uid,r])),days=(remarks.find(r=>r.term==ui.term&&r.daysOpen)||{}).daysOpen||"";
  $("app").innerHTML=`<div class="card"><h2>Attendance and comments</h2>
- <label>Class</label><select onchange="setCls(this.value)">${opts(CLASSES,ui.cls)}</select>
+ <label>Class</label><select onchange="setCls(this.value)">${opts(classes(),ui.cls)}</select>
  <label>Term</label><select onchange="ui.term=this.value;rem()">${opts(TERMS,TERMS.includes(ui.term)?ui.term:TERMS[0])}</select>
  <label>Times the school opened this term</label><input id="rd" type="number" min="0" inputmode="numeric" value="${days}">
  <button class="ghost" onclick="autoComments()">✨ Fill empty comments from results</button></div>
@@ -261,20 +263,32 @@ window.saveRem=async()=>{const list=students(ui.cls),days=parseInt($("rd").value
  try{await commit(ops);toast("Saved")}catch(e){toast("Could not save: "+errMsg(e),5000)}};
 function stu(){
  const ad=role=="admin",list=students(ui.cls),staff=members.filter(m=>m.role!="student");
- $("app").innerHTML=`<div class="card"><h2>Add a student</h2>
+ $("app").innerHTML=`<div class="card"><h2>Classes</h2><p class="muted" style="margin-top:0">Add your own classes, for example Science 1A and Science 1B. Use letters, numbers and spaces.</p>
+ <div class="row" style="align-items:center"><input id="nc" placeholder="New class e.g Science 1A" style="margin:0"><button class="sm" style="padding:11px" onclick="addClass()">➕ Add class</button></div>
+ ${ad?`<button class="sm ghost" style="margin-top:8px" onclick="delClass()">Remove "${esc(ui.cls)}" from the list</button>`:""}</div>
+ <div class="card"><h2>Add a student</h2>
  <label>Full name</label><input id="sn" placeholder="Fatima Musa">
- <div class="row"><div><label>Class</label><select id="sc">${opts(CLASSES,ui.cls)}</select></div><div><label>Parent phone (optional)</label><input id="sp" type="tel" placeholder="0803 123 4567"></div></div>
+ <div class="row"><div><label>Class</label><select id="sc">${opts(classes(),ui.cls)}</select></div><div><label>Parent phone (optional)</label><input id="sp" type="tel" placeholder="0803 123 4567"></div></div>
  <button onclick="addStu()">Add and make login code</button>
  <h3 style="margin-top:16px">Add many students at once</h3><p class="muted">One per line: name, then the parent's phone if you have it. Every student gets a login code. They go into the class chosen in the list below.</p>
  <textarea id="bulk" rows="5" placeholder="Fatima Musa&#10;Amina Suleiman, 08029876543"></textarea>
  <button onclick="bulkAdd()">Add all</button></div>
- <div class="card"><h3>Students in</h3><select onchange="setCls(this.value);stu()">${opts(CLASSES,ui.cls)}</select><label>Result check status for</label><select onchange="ui.term=this.value;stu()">${opts(TERMS,TERMS.includes(ui.term)?ui.term:TERMS[0])}</select>
+ <div class="card"><h3>Students in</h3><select onchange="setCls(this.value);stu()">${opts(classes(),ui.cls)}</select><label>Result check status for</label><select onchange="ui.term=this.value;stu()">${opts(TERMS,TERMS.includes(ui.term)?ui.term:TERMS[0])}</select>
  <button class="ghost" onclick="codesView()">🔑 Show or print all login codes for this class</button>
  <table style="margin-top:8px"><tbody>${list.map(s=>{const ck=checks.find(c=>c.uid==s.uid&&c.term==ui.term);return`<tr><td>${esc(s.name)}<div class="muted">${ck?"✓ Checked "+esc(ui.term)+" ("+(ck.count||1)+" of "+limLabel()+")":"Not checked yet"}${s.blocked?' · <b style="color:var(--red)">ON HOLD</b>':""}</div></td><td style="text-align:right"><div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><button class="sm" onclick="showCodeFor('${esc(s.uid)}')">Code</button><button class="sm ghost" onclick="card('${esc(s.uid)}')">Report</button>${ck&&(ck.count||1)>0?`<button class="sm ghost" onclick="allowAgain('${esc(s.uid)}')">Allow again</button>`:""}${ad?`<button class="sm ghost" onclick="toggleBlock('${esc(s.uid)}')">${s.blocked?"Unhold":"Hold"}</button><button class="sm red" onclick="delMem('${esc(s.uid)}')">Delete</button>`:""}</div></td></tr>`}).join("")||`<tr><td class="muted">No students in this class yet.</td></tr>`}</tbody></table></div>
  ${ad?`<div class="card"><h3>Teachers and admins</h3><table><tbody>${staff.map(s=>`<tr><td>${esc(s.name)}<div class="muted">${esc(s.phone||"")} · ${esc(s.role)}</div></td><td style="text-align:right"><button class="sm red" onclick="delMem('${esc(s.uid)}')">Remove</button></td></tr>`).join("")||`<tr><td class="muted">None yet.</td></tr>`}</tbody></table>
  <h3 style="margin-top:14px">Add a teacher or admin</h3><p class="muted">Teachers and admins log in with phone number and PIN.</p><input id="tn" placeholder="Full name"><div class="row"><input id="tp" type="tel" placeholder="Phone number"><input id="tx" inputmode="numeric" placeholder="PIN"></div>
  <select id="tr"><option value="teacher">Teacher (enters scores, adds students)</option><option value="admin">Admin (full control)</option></select><button onclick="addStaff()">Add</button></div>`:""}`}
 window.stu=stu;
+window.addClass=async()=>{const v=$("nc").value.replace(/[^A-Za-z0-9 -]/g,"").replace(/\s+/g," ").trim().slice(0,30);
+ if(!v)return toast("Type the class name, for example Science 1A. Use letters, numbers and spaces only.",5000);
+ if(classes().some(x=>x.toLowerCase()==v.toLowerCase()))return toast("That class is already in the list");
+ if(classes().length>=60)return toast("That is the most classes allowed (60)");
+ try{await updateDoc(doc(db,"schools",sid),{classes:[...classes(),v]});ui.cls=v;subResults();toast("Class added");showStaff()}catch(e){toast("Could not add: "+errMsg(e),5000)}};
+window.delClass=()=>{const c=ui.cls;
+ if(students(c).length)return toast("Move or delete the students in "+c+" first",5000);
+ if(classes().length<2)return toast("Keep at least one class");
+ ask(`Remove the class "${c}" from the list?`,async()=>{try{await updateDoc(doc(db,"schools",sid),{classes:classes().filter(x=>x!=c)});ui.cls=classes().find(x=>x!=c)||classes()[0];subResults();toast("Class removed");showStaff()}catch(e){toast(errMsg(e),5000)}})};
 window.allowAgain=uid=>{const ck=checks.find(c=>c.uid==uid&&c.term==ui.term);if(!ck)return;
  ask("Give this student one more check for this term?",async()=>{try{await updateDoc(doc(db,"schools",sid,"checks",uid+"__"+dk(ui.term)),{count:Math.max(0,(ck.count||1)-1)});toast("They have one more check")}catch(e){toast(errMsg(e),5000)}})};
 window.toggleBlock=async uid=>{const m=members.find(x=>x.uid==uid);if(!m)return;try{await updateDoc(doc(db,"schools",sid,"members",uid),{blocked:!m.blocked});toast(m.blocked?"Result released for this student":"Result put on hold (for example, unpaid fees)")}catch(e){toast(errMsg(e),5000)}};
@@ -304,7 +318,7 @@ function set(){const T=SC.teachers||{},ad=role=="admin";
  $("app").innerHTML=`${ad?`<div class="card"><h2>Report card details</h2>
  <label>Session</label><input id="cs" value="${esc(SC.session||"")}" placeholder="2025/2026">
  <label>Principal's name</label><input id="cp" value="${esc(SC.principal||"")}">
- <label>Class</label><select onchange="ui.cls=this.value;set()">${opts(CLASSES,ui.cls)}</select>
+ <label>Class</label><select onchange="ui.cls=this.value;set()">${opts(classes(),ui.cls)}</select>
  <label>Class teacher for this class</label><input id="ct" value="${esc(T[ui.cls]||"")}">
  <label>Marks split</label><select id="cm">${[20,30,40].map(n=>`<option value="${n}"${n==caMax()?" selected":""}>CA ${n} + Exam ${100-n}</option>`).join("")}</select>
  <h3 style="margin-top:14px">School logo</h3>${logoHTML()}<input id="lg" type="file" accept="image/*"><div class="row"><button onclick="saveLogo()">Upload logo</button><button class="ghost" onclick="clearLogo()">Remove</button></div>
