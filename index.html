@@ -33,6 +33,7 @@ nav button[aria-selected=true]{color:var(--brand);box-shadow:inset 0 3px 0 var(-
 .sheet table{border:1px solid var(--ink);border-collapse:collapse}
 .sheet th,.sheet td{border:1px solid var(--line)}
 .sheet th{background:var(--bg)}
+@media (min-width:900px){main{max-width:1100px}.card{padding:18px}}
 .logo{width:64px;height:64px;object-fit:contain;display:block;margin:0 auto 4px}
 .hide{display:none!important}.muted{color:var(--mute);font-size:13px}
 .sum{background:var(--bg);border-radius:8px;padding:10px;margin-top:10px;font-size:13px}
@@ -87,8 +88,6 @@ function copyText(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promi
 const caMax=()=>Math.min(60,Math.max(0,Number(SC&&SC.caMax!==undefined?SC.caMax:40))),exMax=()=>100-caMax();
 const logoOk=()=>SC&&typeof SC.logo=="string"&&SC.logo.startsWith("data:image/");
 const logoHTML=()=>logoOk()?`<img class="logo" src="${SC.logo}" alt="School logo">`:"";
-const TCOM={A1:"An excellent result. Keep it up.",B2:"A very good result. Keep working hard.",B3:"A good result. You can do even better.",C4:"A fair result. Put in more effort.",C5:"A fair result. Put in more effort.",C6:"An average result. More effort is needed.",D7:"A weak result. Work harder and ask for help.",E8:"A weak result. Work harder and ask for help.",F9:"A poor result. Serious improvement is needed."};
-const PCOM={A1:"Well done. Maintain the standard.",B2:"Well done. Maintain the standard.",B3:"Good performance. Aim higher next term.",C4:"Fair performance. Aim higher next term.",C5:"Fair performance. Aim higher next term.",C6:"Fair performance. Aim higher next term.",D7:"Improvement is needed. Parents should support closely.",E8:"Improvement is needed. Parents should support closely.",F9:"Improvement is needed. Parents should support closely."};
 const MAXC=()=>Math.max(1,Number(SC&&SC.maxChecks||1)),LIM=()=>Math.max(1,Math.min(Number(SC&&SC.checks||1),MAXC())),limLabel=()=>LIM()>=99?"no limit":LIM();
 const classes=()=>SC&&Array.isArray(SC.classes)&&SC.classes.length?SC.classes:CLASSES;
 function subjects(){return SC&&SC.subjects&&SC.subjects.length?SC.subjects:SUBJECTS}
@@ -183,18 +182,23 @@ function startStaff(){
  subResults();showStaff()}
 // loads only the class being viewed (keeps reads low for big schools)
 function subResults(){
- memCls=[];results=[];mergeMembers();
+ memCls=[];mergeMembers();
  sub("m",onSnapshot(query(collection(db,"schools",sid,"members"),where("cls","==",ui.cls)),q=>{memCls=q.docs.map(d=>({id:d.id,...d.data()}));mergeMembers();refresh()},e=>toast(errMsg(e),5000)));
- sub("rm",onSnapshot(query(collection(db,"schools",sid,"remarks"),where("cls","==",ui.cls)),q=>{remarks=q.docs.map(d=>({id:d.id,...d.data()}));refresh()},()=>{}));
- sub("c",onSnapshot(query(collection(db,"schools",sid,"checks"),where("cls","==",ui.cls)),q=>{checks=q.docs.map(d=>({id:d.id,...d.data()}));refresh()},()=>{}));
- sub("r",onSnapshot(query(collection(db,"schools",sid,"results"),where("cls","==",ui.cls)),q=>{results=q.docs.map(d=>({id:d.id,...d.data()}));refresh()},e=>toast(errMsg(e),5000)))}
+ subTermData()}
+// only the class AND the term being viewed are loaded (about a third of the data)
+function subTermData(){
+ results=[];remarks=[];checks=[];
+ sub("rm",onSnapshot(query(collection(db,"schools",sid,"remarks"),where("cls","==",ui.cls),where("term","==",ui.term)),q=>{remarks=q.docs.map(d=>({id:d.id,...d.data()}));refresh()},()=>{}));
+ sub("c",onSnapshot(query(collection(db,"schools",sid,"checks"),where("cls","==",ui.cls),where("term","==",ui.term)),q=>{checks=q.docs.map(d=>({id:d.id,...d.data()}));refresh()},()=>{}));
+ sub("r",onSnapshot(query(collection(db,"schools",sid,"results"),where("cls","==",ui.cls),where("term","==",ui.term)),q=>{results=q.docs.map(d=>({id:d.id,...d.data()}));refresh()},e=>toast(errMsg(e),5000)))}
+window.setTerm=t=>{ui.term=t;subTermData();if(ui.card&&ui.rc)renderStaffCard();else showStaff()};
 window.setCls=c=>{ui.cls=c;subResults();showStaff()};
-const TABS=[["board","📊","Broadsheet"],["enter","✏️","Scores"],["stu","👩‍🎓","People"],["rem","💬","Comments"],["set","⚙️","Settings"]];
-window.go=t=>{tab=t;ui.card=false;showStaff()};
+const TABS=[["board","📊","Broadsheet"],["enter","✏️","Scores"],["stu","👩‍🎓","People"],["rem","📅","Attendance"],["set","⚙️","Settings"]];
+window.go=t=>{tab=t;ui.card=false;ui.rc=false;showStaff()};
 function showStaff(){$("nav").classList.remove("hide");
  $("nav").innerHTML=TABS.map(t=>`<button role="tab" aria-selected="${t[0]==tab}" onclick="go('${t[0]}')"><div>${t[1]}</div>${t[2]}</button>`).join("");
  ({board,enter,stu,rem,set})[tab]();window.scrollTo(0,0)}
-function refresh(){if(!me||role=="student"||ui.card)return;if(tab=="board")board();else if(tab=="stu"&&!(document.activeElement&&["INPUT","TEXTAREA"].includes(document.activeElement.tagName)))stu();else if(tab=="rem"&&!(document.activeElement&&["INPUT","TEXTAREA"].includes(document.activeElement.tagName)))rem();else if(tab=="enter"&&!(document.activeElement&&(document.activeElement.classList.contains("ca")||document.activeElement.classList.contains("ex")||document.activeElement.id=="ns")))enter()}
+function refresh(){if(!me||role=="student")return;if(ui.card){if(ui.rc)renderStaffCard();return}if(tab=="board")board();else if(tab=="stu"&&!(document.activeElement&&["INPUT","TEXTAREA"].includes(document.activeElement.tagName)))stu();else if(tab=="rem"&&!(document.activeElement&&["INPUT","TEXTAREA"].includes(document.activeElement.tagName)))rem();else if(tab=="enter"&&!(document.activeElement&&(document.activeElement.classList.contains("ca")||document.activeElement.classList.contains("ex")||document.activeElement.id=="ns")))enter()}
 
 function board(){
  const rows=rank(ui.cls,ui.term),all=ui.term=="All Terms",scope=results.filter(r=>all||r.term==ui.term),order=subjects();
@@ -202,7 +206,7 @@ function board(){
  const cell=(st,sj)=>{const v=scope.filter(r=>r.uid==st.uid&&r.subj==sj);return v.length?v.reduce((a,b)=>a+b.score,0):null};
  $("app").innerHTML=`<div class="card sheet bsheet"><h2>Cumulative broadsheet</h2><div class="noprint row">
  <div><label>Class</label><select onchange="setCls(this.value)">${opts(classes(),ui.cls)}</select></div>
- <div><label>Term</label><select onchange="ui.term=this.value;board()">${opts(TERMS,ui.term)}</select></div></div>
+ <div><label>Term</label><select onchange="setTerm(this.value)">${opts(TERMS,ui.term)}</select></div></div>
  ${role=="admin"?(()=>{const on=releases.includes(dk(ui.cls)+"__"+dk(ui.term));return`<button class="noprint ${on?"":"ghost"}" onclick="toggleRelease()">${on?"✅ Released to students (tap to hide)":"Release "+esc(ui.term)+" results to "+esc(ui.cls)+" students"}</button>`})():""}
  <h3 style="text-align:center;margin-top:14px">${logoHTML()}${esc(SC.name)}<br>${esc(ui.cls)} · ${esc(ui.term)} · ${esc(SC.session||"")}</h3>
   <div class="scroll"><table><thead><tr><th>Pos</th><th>Name</th>${SJ.map(j=>`<th class="sj">${esc(j)}</th>`).join("")}<th>Total</th><th>Out of</th><th>%</th><th>Grade</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${posB(r.pos)}</td><td>${esc(r.st.name)}</td>${SJ.map(j=>{const c=cell(r.st,j);return`<td class="sj"${c!==null&&!all&&c<40?' style="color:var(--red);font-weight:700"':""}>${c===null?"-":c}</td>`}).join("")}<td><b>${r.total}</b></td><td>${r.max}</td><td><b>${r.perc.toFixed(1)}</b></td><td>${gb(r.g)}</td></tr>`).join("")||`<tr><td colspan="${6+SJ.length}" class="muted">No students in this class yet. Add them in People.</td></tr>`}</tbody></table></div>
@@ -215,14 +219,14 @@ function board(){
 window.board=board;
 window.toggleRelease=async()=>{const id=dk(ui.cls)+"__"+dk(ui.term),on=releases.includes(id),ref=doc(db,"schools",sid,"releases",id);
  try{if(on)await deleteDoc(ref);else await setDoc(ref,{cls:ui.cls,term:ui.term,ts:serverTimestamp()});toast(on?"Results hidden from students":"Released. Students can now check once.")}catch(e){toast(errMsg(e),5000)}};
-window.recalc=async()=>{try{await commit(computeReports(ui.cls,results));toast("Positions updated for "+ui.cls)}catch(e){toast("Could not update: "+errMsg(e),5000)}};
+window.recalc=async()=>{try{await commit(computeReports(ui.cls,results,[ui.term]));toast("Positions updated for "+ui.cls)}catch(e){toast("Could not update: "+errMsg(e),5000)}};
 
 function enter(){
  const list=students(ui.cls),SJ=subjects(),CA=caMax(),EX=exMax();if(!SJ.includes(ui.subj))ui.subj=SJ[0];
  const locked=locks.includes(dk(ui.cls)+"__"+dk(ui.term)),can=!locked||role=="admin";
  $("app").innerHTML=`<div class="card"><h2>Enter scores for a class</h2>
  <label>Class</label><select onchange="setCls(this.value);">${opts(classes(),ui.cls)}</select>
- <div class="row"><div><label>Term</label><select onchange="ui.term=this.value;enter()">${opts(TERMS,TERMS.includes(ui.term)?ui.term:TERMS[0])}</select></div>
+ <div class="row"><div><label>Term</label><select onchange="setTerm(this.value)">${opts(TERMS,TERMS.includes(ui.term)?ui.term:TERMS[0])}</select></div>
  <div><label>Subject</label><select onchange="ui.subj=this.value;enter()">${opts(SJ,ui.subj)}</select></div></div>
  <div class="row" style="margin-top:10px;align-items:center"><input id="ns" placeholder="New subject e.g Data Processing" style="margin:0"><button class="sm" style="padding:11px" onclick="addSubj()">➕ Add subject</button></div>
  ${role=="admin"?`<button class="sm ghost" style="margin-top:8px" onclick="delSubj()">Remove "${esc(ui.subj)}" from the list</button> <button class="sm ghost" style="margin-top:8px" onclick="toggleLock()">${locked?"🔓 Unlock scores":"🔒 Lock scores for this class and term"}</button>`:""}
@@ -245,22 +249,20 @@ window.saveScores=async()=>{
   if(isNaN(ca)||isNaN(ex)||ca<0||ex<0||ca>CA||ex>EX){bad++;return}
   const sc=ca+ex;
   if(!old||old.score!==sc||old.ca!==ca||old.exam!==ex){const r={uid:st.uid,cls:ui.cls,term:ui.term,subj:ui.subj,score:sc,ca,exam:ex};ops.push({ref,data:r});arr=arr.filter(x=>x.id!=id);arr.push({id,...r})}n++});
- try{await commit(ops);await commit(computeReports(ui.cls,arr));toast(bad?`Saved. ${bad} row(s) skipped: CA must be 0 to ${CA} and Exam 0 to ${EX}.`:`Saved ${n} score(s).`)}catch(e){toast("Could not save: "+errMsg(e),5000)}};
+ try{await commit(ops);await commit(computeReports(ui.cls,arr,[ui.term]));toast(bad?`Saved. ${bad} row(s) skipped: CA must be 0 to ${CA} and Exam 0 to ${EX}.`:`Saved ${n} score(s).`)}catch(e){toast("Could not save: "+errMsg(e),5000)}};
 
 function rem(){
- const list=students(ui.cls),ad=role=="admin",rms=Object.fromEntries(remarks.filter(r=>r.term==ui.term).map(r=>[r.uid,r])),days=(remarks.find(r=>r.term==ui.term&&r.daysOpen)||{}).daysOpen||"";
- $("app").innerHTML=`<div class="card"><h2>Attendance and comments</h2>
+ const list=students(ui.cls),rms=Object.fromEntries(remarks.filter(r=>r.term==ui.term).map(r=>[r.uid,r])),days=(remarks.find(r=>r.term==ui.term&&r.daysOpen)||{}).daysOpen||"";
+ $("app").innerHTML=`<div class="card"><h2>Attendance</h2>
  <label>Class</label><select onchange="setCls(this.value)">${opts(classes(),ui.cls)}</select>
- <label>Term</label><select onchange="ui.term=this.value;rem()">${opts(TERMS,TERMS.includes(ui.term)?ui.term:TERMS[0])}</select>
- <label>Times the school opened this term</label><input id="rd" type="number" min="0" inputmode="numeric" value="${days}">
- <button class="ghost" onclick="autoComments()">✨ Fill empty comments from results</button></div>
- ${list.length?list.map((s,i)=>{const r=rms[s.uid]||{};return`<div class="card" data-i="${i}"><b>${esc(s.name)}</b><label>Times present</label><input class="rp" type="number" min="0" inputmode="numeric" value="${r.present??""}"><label>Class teacher's comment</label><input class="rtc" maxlength="200" value="${esc(r.tc||"")}">${ad?`<label>Principal's comment</label><input class="rpc" maxlength="200" value="${esc(r.pc||"")}">`:`<p class="muted">Principal's comment: ${esc(r.pc||"-")}</p>`}</div>`}).join("")+`<button onclick="saveRem()">Save attendance and comments</button>`:`<div class="card"><p class="muted">No students in ${esc(ui.cls)} yet.</p></div>`}`}
+ <label>Term</label><select onchange="setTerm(this.value)">${opts(TERMS,TERMS.includes(ui.term)?ui.term:TERMS[0])}</select>
+ <label>Times the school opened this term</label><input id="rd" type="number" min="0" inputmode="numeric" value="${days}"></div>
+ ${list.length?`<div class="card"><table><thead><tr><th>Student</th><th style="width:100px">Times present</th></tr></thead><tbody>${list.map((s,i)=>{const r=rms[s.uid]||{};return`<tr data-i="${i}"><td>${esc(s.name)}</td><td><input class="rp" type="number" min="0" inputmode="numeric" value="${r.present??""}" style="margin:0;padding:8px" aria-label="Times present for ${esc(s.name)}"></td></tr>`}).join("")}</tbody></table><button onclick="saveRem()">Save attendance</button></div>`:`<div class="card"><p class="muted">No students in ${esc(ui.cls)} yet.</p></div>`}`}
 window.rem=rem;
-window.autoComments=()=>{const rk=rank(ui.cls,ui.term),list=students(ui.cls);document.querySelectorAll("#app [data-i]").forEach(el=>{const st=list[+el.dataset.i],r=rk.find(x=>x.st.uid==st.uid);if(!r||!r.n)return;const tc=el.querySelector(".rtc"),pc=el.querySelector(".rpc");if(tc&&!tc.value.trim())tc.value=TCOM[r.g];if(pc&&!pc.value.trim())pc.value=PCOM[r.g]});toast("Comments filled in. Check them, then tap Save.")};
 window.saveRem=async()=>{const list=students(ui.cls),days=parseInt($("rd").value)||0,ops=[];
- document.querySelectorAll("#app [data-i]").forEach(el=>{const st=list[+el.dataset.i],old=remarks.find(r=>r.uid==st.uid&&r.term==ui.term)||{},pcEl=el.querySelector(".rpc"),pr=parseInt(el.querySelector(".rp").value),present=isNaN(pr)?0:(days?Math.min(pr,days):pr);
-  ops.push({ref:doc(db,"schools",sid,"remarks",st.uid+"__"+dk(ui.term)),data:{uid:st.uid,cls:ui.cls,term:ui.term,daysOpen:days,present,tc:el.querySelector(".rtc").value.trim().slice(0,200),pc:pcEl?pcEl.value.trim().slice(0,200):(old.pc||""),ts:serverTimestamp()}})});
- try{await commit(ops);toast("Saved")}catch(e){toast("Could not save: "+errMsg(e),5000)}};
+ document.querySelectorAll("#app tr[data-i]").forEach(tr=>{const st=list[+tr.dataset.i],pr=parseInt(tr.querySelector(".rp").value),present=isNaN(pr)?0:(days?Math.min(pr,days):pr);
+  ops.push({ref:doc(db,"schools",sid,"remarks",st.uid+"__"+dk(ui.term)),data:{uid:st.uid,cls:ui.cls,term:ui.term,daysOpen:days,present,ts:serverTimestamp()}})});
+ try{await commit(ops);toast("Attendance saved")}catch(e){toast("Could not save: "+errMsg(e),5000)}};
 function stu(){
  const ad=role=="admin",list=students(ui.cls),staff=members.filter(m=>m.role!="student");
  $("app").innerHTML=`<div class="card"><h2>Classes</h2><p class="muted" style="margin-top:0">Add your own classes, for example Science 1A and Science 1B. Use letters, numbers and spaces.</p>
@@ -273,7 +275,7 @@ function stu(){
  <h3 style="margin-top:16px">Add many students at once</h3><p class="muted">One per line: name, then the parent's phone if you have it. Every student gets a login code. They go into the class chosen in the list below.</p>
  <textarea id="bulk" rows="5" placeholder="Fatima Musa&#10;Amina Suleiman, 08029876543"></textarea>
  <button onclick="bulkAdd()">Add all</button></div>
- <div class="card"><h3>Students in</h3><select onchange="setCls(this.value);stu()">${opts(classes(),ui.cls)}</select><label>Result check status for</label><select onchange="ui.term=this.value;stu()">${opts(TERMS,TERMS.includes(ui.term)?ui.term:TERMS[0])}</select>
+ <div class="card"><h3>Students in</h3><select onchange="setCls(this.value);stu()">${opts(classes(),ui.cls)}</select><label>Result check status for</label><select onchange="setTerm(this.value)">${opts(TERMS,TERMS.includes(ui.term)?ui.term:TERMS[0])}</select>
  <button class="ghost" onclick="codesView()">🔑 Show or print all login codes for this class</button>
  <table style="margin-top:8px"><tbody>${list.map(s=>{const ck=checks.find(c=>c.uid==s.uid&&c.term==ui.term);return`<tr><td>${esc(s.name)}<div class="muted">${ck?"✓ Checked "+esc(ui.term)+" ("+(ck.count||1)+" of "+limLabel()+")":"Not checked yet"}${s.blocked?' · <b style="color:var(--red)">ON HOLD</b>':""}</div></td><td style="text-align:right"><div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><button class="sm" onclick="showCodeFor('${esc(s.uid)}')">Code</button><button class="sm ghost" onclick="card('${esc(s.uid)}')">Report</button>${ck&&(ck.count||1)>0?`<button class="sm ghost" onclick="allowAgain('${esc(s.uid)}')">Allow again</button>`:""}${ad?`<button class="sm ghost" onclick="toggleBlock('${esc(s.uid)}')">${s.blocked?"Unhold":"Hold"}</button><button class="sm red" onclick="delMem('${esc(s.uid)}')">Delete</button>`:""}</div></td></tr>`}).join("")||`<tr><td class="muted">No students in this class yet.</td></tr>`}</tbody></table></div>
  ${ad?`<div class="card"><h3>Teachers and admins</h3><table><tbody>${staff.map(s=>`<tr><td>${esc(s.name)}<div class="muted">${esc(s.phone||"")} · ${esc(s.role)}</div></td><td style="text-align:right"><button class="sm red" onclick="delMem('${esc(s.uid)}')">Remove</button></td></tr>`).join("")||`<tr><td class="muted">None yet.</td></tr>`}</tbody></table>
@@ -298,7 +300,7 @@ function showCode(m){
  <button id="cc">Copy message</button>${m.phone?`<a href="https://wa.me/${esc(m.phone)}?text=${encodeURIComponent(msg)}" target="_blank"><button style="background:#25D366">Send on WhatsApp</button></a>`:""}<button class="ghost" id="cl">Close</button></div></div>`;
  $("cc").onclick=()=>copyText(msg);$("cl").onclick=()=>$("layer").innerHTML=""}
 window.showCodeFor=uid=>{const m=members.find(x=>x.uid==uid);if(m&&m.code)showCode(m);else toast("No code found for this student")};
-window.codesView=items=>{ui.card=true;items=items||students(ui.cls);const url=location.origin+location.pathname+"?s="+sid;
+window.codesView=items=>{ui.card=true;ui.rc=false;items=items||students(ui.cls);const url=location.origin+location.pathname+"?s="+sid;
  $("app").innerHTML=`<button class="ghost noprint" style="margin:0 0 10px" onclick="ui.card=false;stu()">Back</button><div class="card"><h2>${esc(SC.name)}: login codes</h2><p class="muted">Open ${esc(url)} and type the code. Give each student only their own code.</p>
  <table><thead><tr><th>Name</th><th>Login code</th></tr></thead><tbody>${items.map(i=>`<tr><td>${esc(i.name)}</td><td><b style="letter-spacing:2px">${esc(fmtCode(i.code||""))}</b></td></tr>`).join("")||`<tr><td colspan="2" class="muted">No students yet.</td></tr>`}</tbody></table>
  <div class="noprint row"><button id="cca">Copy all</button><button onclick="window.print()">Print</button></div></div>`;
@@ -342,28 +344,26 @@ function cardHTML(st,my,pos,size,showBack,rm){
  const n=my.length,total=my.reduce((a,b)=>a+b.score,0),avg=n?total/n:0,g=grade(avg),tch=(SC.teachers||{})[st.cls]||"",hasCA=my.some(r=>r.ca!==undefined);
  return`${showBack?`<button class="ghost noprint" style="margin:0 0 10px" onclick="ui.card=false;go('stu')">Back to people</button>`:""}
  <div class="card sheet"><div style="text-align:center">${logoHTML()}<h2 style="margin:0">${esc(SC.name)}</h2><p class="muted" style="margin:2px 0">Student report card</p></div>
- ${showBack?`<div class="noprint"><label>Term</label><select onchange="ui.term=this.value;redraw()">${opts(TERMS,ui.term)}</select></div>`:""}
+ ${showBack?`<div class="noprint"><label>Term</label><select onchange="setTerm(this.value)">${opts(TERMS,ui.term)}</select></div>`:""}
  <div class="info"><div><span>Name</span><b>${esc(st.name)}</b></div><div><span>Subjects</span><b>${n}</b></div><div><span>Class</span><b>${esc(st.cls)}</b></div><div><span>Session</span><b>${esc(SC.session||"-")}</b></div><div><span>Term</span><b>${esc(ui.term)}</b></div><div><span>Position</span><b>${n&&pos?ord(pos)+" of "+size:"-"}</b></div></div>
  <div class="scroll"><table><thead><tr><th>Subject</th><th>CA</th><th>Exam</th><th>Total</th><th>Grade</th><th>Remark</th></tr></thead><tbody>${my.slice().sort((a,b)=>a.subj.localeCompare(b.subj)).map(r=>`<tr><td>${esc(r.subj)}</td><td>${r.ca!==undefined?r.ca:"-"}</td><td>${r.exam!==undefined?r.exam:"-"}</td><td><b>${r.score}</b></td><td>${gb(grade(r.score))}</td><td>${remark(grade(r.score))}</td></tr>`).join("")||`<tr><td colspan="6" class="muted">No results yet for ${esc(ui.term)}.</td></tr>`}</tbody></table></div>
  ${hasCA?`<p class="muted" style="margin:4px 0 0">CA = continuous assessment, Exam = examination. Total = CA + Exam.</p>`:""}
  <div class="stats"><div><b>${total}</b><span>Total of ${n*100}</span></div><div><b>${n?avg.toFixed(1)+"%":"-"}</b><span>Average</span></div><div><b>${n?g:"-"}</b><span>Grade</span></div></div>
  <div class="info"><div><span>Times school opened</span><b>${rm&&rm.daysOpen?rm.daysOpen:"-"}</b></div><div><span>Times present</span><b>${rm&&rm.daysOpen?(rm.present||0):"-"}</b></div></div>
- <div class="sum"><b>Class teacher's comment</b><br>${esc(rm&&rm.tc||"-")}</div>
- <div class="sum"><b>Principal's comment</b><br>${esc(rm&&rm.pc||"-")}</div>
  <div class="sigs"><div>Class teacher${tch?": "+esc(tch):""}</div><div>Principal${SC.principal?": "+esc(SC.principal):""}</div></div>
  <button class="noprint" style="background:#25D366" onclick="shareCard()">📲 Send to WhatsApp</button>
  <button class="noprint" onclick="window.print()">Print / Save as PDF</button></div>`}
 function waMessage(c){const n=c.my.length,total=c.my.reduce((a,b)=>a+b.score,0),avg=n?total/n:0;
  const lines=c.my.slice().sort((a,b)=>a.subj.localeCompare(b.subj)).map(r=>`${r.subj}: ${r.ca!==undefined?`CA ${r.ca} + Exam ${r.exam} = `:""}${r.score} (${grade(r.score)})`);
- return`*${SC.name}*\nReport card: *${c.st.name}* (${c.st.cls})\n${c.term}, ${SC.session||""}\n\n${lines.join("\n")||"No results yet"}\n\nTotal: ${total} of ${n*100}\nAverage: ${avg.toFixed(1)}% (${n?grade(avg):"-"})\nPosition: ${c.pos?ord(c.pos)+" of "+c.size:"-"}${c.rm&&c.rm.daysOpen?`\nAttendance: ${c.rm.present||0} of ${c.rm.daysOpen} days`:""}${c.rm&&c.rm.tc?`\n\nTeacher: ${c.rm.tc}`:""}${c.rm&&c.rm.pc?`\nPrincipal: ${c.rm.pc}`:""}`}
+ return`*${SC.name}*\nReport card: *${c.st.name}* (${c.st.cls})\n${c.term}, ${SC.session||""}\n\n${lines.join("\n")||"No results yet"}\n\nTotal: ${total} of ${n*100}\nAverage: ${avg.toFixed(1)}% (${n?grade(avg):"-"})\nPosition: ${c.pos?ord(c.pos)+" of "+c.size:"-"}${c.rm&&c.rm.daysOpen?`\nAttendance: ${c.rm.present||0} of ${c.rm.daysOpen} days`:""}`}
 window.shareCard=()=>{const c=lastCard;if(!c)return;const ph=role=="student"?"":String(c.st.phone||"");window.open("https://wa.me/"+ph+"?text="+encodeURIComponent(waMessage(c)),"_blank")};
-window.waView=()=>{ui.card=true;const rk=rank(ui.cls,ui.term);
+window.waView=()=>{ui.card=true;ui.rc=false;const rk=rank(ui.cls,ui.term);
  $("app").innerHTML=`<button class="ghost noprint" style="margin:0 0 10px" onclick="go('board')">Back</button><div class="card"><h2>Send results on WhatsApp</h2><p class="muted">${esc(ui.cls)} · ${esc(ui.term)}. Tap Send beside a name. WhatsApp opens with that student's result ready to send to the parent. Only students with a saved parent phone number can be sent from here.</p>
  <table><tbody>${rk.map(r=>`<tr><td>${esc(r.st.name)}</td><td style="text-align:right">${r.st.phone?`<button class="sm" style="background:#25D366" onclick="sendWa('${esc(r.st.uid)}')">Send</button>`:`<span class="muted">No phone</span>`}</td></tr>`).join("")||`<tr><td class="muted">No students yet.</td></tr>`}</tbody></table></div>`;window.scrollTo(0,0)};
 window.sendWa=uid=>{const st=members.find(m=>m.uid==uid);if(!st)return;const rk=rank(st.cls,ui.term),m=rk.find(r=>r.st.uid==uid),my=results.filter(r=>r.uid==uid&&r.term==ui.term),rm=remarks.find(r=>r.uid==uid&&r.term==ui.term);
  window.open("https://wa.me/"+st.phone+"?text="+encodeURIComponent(waMessage({st,my,pos:m&&m.pos,size:rk.length,rm,term:ui.term})),"_blank")};
 let cardUid=null;
-window.card=uid=>{ui.card=true;cardUid=uid;if(ui.term=="All Terms")ui.term="1st Term";redraw()};
+window.card=uid=>{ui.card=true;ui.rc=true;cardUid=uid;if(ui.term=="All Terms")ui.term="1st Term";redraw()};
 window.redraw=()=>renderStaffCard();
 function renderStaffCard(){const st=members.find(m=>m.uid==cardUid);if(!st)return;const all=ui.term=="All Terms",my=results.filter(r=>r.uid==st.uid&&(all||r.term==ui.term)),rk=rank(st.cls,ui.term),m=rk.find(r=>r.st.uid==st.uid);
  const rm=remarks.find(r=>r.uid==st.uid&&r.term==ui.term);$("app").innerHTML=cardHTML(st,my,m&&m.pos,rk.length,true,rm);window.scrollTo(0,0)}
