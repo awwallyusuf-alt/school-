@@ -50,7 +50,26 @@ nav button[aria-selected=true]{color:var(--brand);box-shadow:inset 0 3px 0 var(-
 th.sj{white-space:normal;min-width:56px;max-width:74px;font-size:11px;text-align:center;line-height:1.15}td.sj{text-align:center}
 .bsheet{page:land}
 @page land{size:landscape}
-@media print{header,nav,.noprint,.toast{display:none!important}body{background:#fff;color:#000;padding:0}.card:not(.sheet){border:0}.sheet{border:4px double #000;outline:1px solid #000;outline-offset:-9px;padding:20px 18px}.sheet th,.sheet td{border:1px solid #444}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}:root{--bg:#fff;--surface:#fff;--ink:#000;--line:#bbb}}
+@media print{header,nav,.noprint,.toast{display:none!important}body{background:#fff;color:#000;padding:0}.card:not(.sheet){border:0}main{padding:0;max-width:none}
+.sheet{border:3px double #000;outline:1px solid #000;outline-offset:-7px;padding:10px 12px;margin:0;break-inside:avoid;page-break-inside:avoid;font-size:10.5px;line-height:1.25}
+.sheet h2{font-size:15px;margin:0}.sheet h3{font-size:12px;margin:6px 0 3px}
+.sheet .logo{width:46px;height:46px;margin-bottom:2px}
+.sheet .rhead{padding-bottom:4px;margin-bottom:4px}
+.sheet .info3{grid-template-columns:repeat(4,1fr);gap:3px;margin:5px 0;font-size:10px}
+.sheet .info3 div{padding:2px 5px}.sheet .info3 span{font-size:7.5px}
+.sheet table{font-size:10px}.sheet th,.sheet td{padding:2px 5px}
+.sheet .g{min-width:22px;padding:0 4px;font-size:10px}
+.sheet .stats{margin:5px 0;gap:4px}.sheet .stats div{padding:3px}.sheet .stats b{font-size:13px}.sheet .stats span{font-size:8px}
+.sheet .sum{margin-top:5px;padding:5px;font-size:10px}
+.sheet .sigs{margin-top:20px;gap:14px;font-size:10px}
+.sheet .muted{font-size:9px}
+body[data-fit="2"] .sheet{zoom:.88}body[data-fit="3"] .sheet{zoom:.78}
+.scroll{overflow:visible!important}
+.sheet table{width:100%;table-layout:auto}
+.sheet th,.sheet td{white-space:normal;overflow-wrap:anywhere}
+.sheet th.sj{min-width:0;max-width:none;font-size:8px;padding:2px}
+.sheet td.sj{padding:2px}
+.bsheet table{font-size:9px}.bsheet th,.bsheet td{padding:2px 3px}.sheet th,.sheet td{border:1px solid #444}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}:root{--bg:#fff;--surface:#fff;--ink:#000;--line:#bbb}}
 </style></head>
 <body>
 <header><div class="crest" id="crest">🎓</div><div><h1 id="sch">School Results Portal</h1><small>Results portal</small></div><button id="outBtn" class="hide noprint" onclick="logout()">Log out</button></header>
@@ -384,7 +403,8 @@ function cardHTML(st,my,pos,size,showBack,rm){
  <p class="muted" style="margin:8px 0 0"><b>Key:</b> ${waec?"A1 75+ | B2 70+ | B3 65+ | C4 60+ | C5 55+ | C6 50+ | D7 45+ | E8 40+ | F9 below 40":"A 70+ | B 60-69 | C 50-59 | D 40-49 | F 0-39"}${my.some(r=>r.ca!==undefined)?" · CA = continuous assessment, Total = CA + Exam":""}</p>
  <div class="sigs"><div>Class teacher${tch?": "+esc(tch):""}</div><div>Principal${SC.principal?": "+esc(SC.principal):""}</div></div>
  <button class="noprint" style="background:#25D366" onclick="shareCard()">📲 Send to WhatsApp</button>
- <button class="noprint" onclick="window.print()">Print / Save as PDF</button></div>`}
+ <button class="noprint" onclick="printFit()">Print / Save as PDF (one page)</button></div>`}
+window.printFit=()=>{const rows=document.querySelectorAll(".sheet tbody tr").length;document.body.dataset.fit=rows>20?"3":rows>14?"2":"1";window.print()};
 function waMessage(c){const n=c.my.length,total=c.my.reduce((a,b)=>a+b.score,0),avg=n?total/n:0;
  const lines=c.my.slice().sort((a,b)=>a.subj.localeCompare(b.subj)).map(r=>`${r.subj}: ${r.ca!==undefined?`CA ${r.ca} + Exam ${r.exam} = `:""}${r.score} (${grade(r.score)})`);
  return`*${SC.name}*\nReport card: *${c.st.name}* (${c.st.cls})\n${c.term}, ${SC.session||""}\n\n${lines.join("\n")||"No results yet"}\n\nTotal: ${total} of ${n*100}\nAverage: ${avg.toFixed(1)}% (${n?grade(avg):"-"})\nPosition: ${c.pos?ord(c.pos)+" of "+c.size:"-"}${c.rm&&c.rm.daysOpen?`\nAttendance: ${c.rm.present||0} of ${c.rm.daysOpen} days`:""}`}
