@@ -9,7 +9,7 @@
 :root{--bg:#f4f7f3;--surface:#fff;--ink:#14231a;--mute:#5b6b60;--line:#d9e2da;--brand:#0b5d2a;--gold:#c9a227;--red:#c0392b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1a13;--surface:#17251c;--ink:#e8f0ea;--mute:#9db0a2;--line:#2a3d30;--brand:#2e9e4f;color-scheme:dark}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,Arial,sans-serif;font-size:15px;line-height:1.45;padding-bottom:76px}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font,system-ui,Arial,sans-serif);font-size:15px;line-height:1.45;padding-bottom:76px}
 header{background:var(--brand);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px}
 header h1{font-size:16px;font-weight:800;margin:0}header small{opacity:.85;font-size:12px;display:block}
 .crest{width:40px;height:40px;border-radius:50%;background:var(--gold);color:#14231a;display:grid;place-items:center;font-weight:800;flex:none}
@@ -35,6 +35,7 @@ nav{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:
 nav button{margin:0;border-radius:0;background:transparent;color:var(--mute);padding:10px 4px;font-size:12px;flex:1}
 nav button[aria-selected=true]{color:var(--brand);box-shadow:inset 0 3px 0 var(--brand)}
 .sheet{border:4px double var(--brand);outline:1px solid var(--gold);outline-offset:-9px;padding:20px 18px}
+.sheet{font-family:var(--rfont,var(--font,system-ui,Arial,sans-serif))}
 .sheet table{border:1px solid var(--ink);border-collapse:collapse}
 .sheet th,.sheet td{border:1px solid var(--line)}
 .sheet th{background:var(--bg)}
@@ -136,7 +137,30 @@ function paintTheme(c,c2){const r=document.documentElement.style,dark=window.mat
  if(hexOk(c)){r.setProperty("--brand",dark?lighten(c,.35):c);r.setProperty("--brand-print",c)}else{r.removeProperty("--brand");r.removeProperty("--brand-print")}
  if(hexOk(c2)){r.setProperty("--gold",c2);r.setProperty("--gold-print",c2)}else{r.removeProperty("--gold");r.removeProperty("--gold-print")}
  const m=document.querySelector('meta[name="theme-color"]');if(m)m.content=hexOk(c)?c:"#0b5d2a"}
-const applyTheme=()=>paintTheme(SC&&SC.color,SC&&SC.color2);
+const FONTS=[
+ ["default","Standard (phone default)","system-ui,Arial,sans-serif",""],
+ ["arial","Arial","Arial,Helvetica,sans-serif",""],
+ ["times","Times New Roman","'Times New Roman',Times,serif",""],
+ ["georgia","Georgia","Georgia,'Times New Roman',serif",""],
+ ["verdana","Verdana","Verdana,Geneva,sans-serif",""],
+ ["roboto","Roboto","Roboto,Arial,sans-serif","Roboto:wght@400;500;700"],
+ ["opensans","Open Sans","'Open Sans',Arial,sans-serif","Open+Sans:wght@400;600;700"],
+ ["lato","Lato","Lato,Arial,sans-serif","Lato:wght@400;700"],
+ ["poppins","Poppins","Poppins,Arial,sans-serif","Poppins:wght@400;500;600"],
+ ["nunito","Nunito","Nunito,Arial,sans-serif","Nunito:wght@400;600;700"],
+ ["montserrat","Montserrat","Montserrat,Arial,sans-serif","Montserrat:wght@400;500;700"],
+ ["merriweather","Merriweather","Merriweather,Georgia,serif","Merriweather:wght@400;700"],
+ ["playfair","Playfair Display","'Playfair Display',Georgia,serif","Playfair+Display:wght@400;600;700"]
+];
+const loadedFonts=new Set();
+function useFont(id){const f=FONTS.find(x=>x[0]==id)||FONTS[0];
+ if(f[3]&&!loadedFonts.has(f[3])){loadedFonts.add(f[3]);const l=document.createElement("link");l.rel="stylesheet";l.href="https://fonts.googleapis.com/css2?family="+f[3]+"&display=swap";document.head.appendChild(l)}
+ return f[2]}
+function paintFonts(a,b){const r=document.documentElement.style;
+ if(a&&a!="default")r.setProperty("--font",useFont(a));else r.removeProperty("--font");
+ if(b&&b!="default")r.setProperty("--rfont",useFont(b));else r.removeProperty("--rfont")}
+window.previewFont=()=>paintFonts($("fnt").value,$("rfnt").value);
+const applyTheme=()=>{paintTheme(SC&&SC.color,SC&&SC.color2);paintFonts(SC&&SC.font,SC&&SC.reportFont)};
 const PRESETS=[["#0b5d2a","#c9a227","Green and gold"],["#12306b","#e0b43a","Navy and gold"],["#7b1e2b","#e0b43a","Maroon and gold"],["#1565c0","#ff9800","Blue and orange"],["#5b2a86","#e0b43a","Purple and gold"],["#b71c1c","#1565c0","Red and blue"],["#00695c","#ffc107","Teal and yellow"]];
 window.preset=(a,b)=>{$("col1").value=a;$("col2").value=b;paintTheme(a,b)};
 window.previewTheme=()=>paintTheme($("col1").value,$("col2").value);
@@ -393,6 +417,11 @@ function set(){const T=SC.teachers||{},ad=role=="admin";
  <div class="row"><div><label>Main colour (header and buttons)</label><input id="col1" type="color" value="${hexOk(SC.color)?SC.color:"#0b5d2a"}" oninput="previewTheme()" style="height:44px;padding:2px"></div><div><label>Second colour (accent)</label><input id="col2" type="color" value="${hexOk(SC.color2)?SC.color2:"#c9a227"}" oninput="previewTheme()" style="height:44px;padding:2px"></div></div>
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">${PRESETS.map(p=>`<button type="button" aria-label="${p[2]}" title="${p[2]}" onclick="preset('${p[0]}','${p[1]}')" style="width:40px;height:40px;border-radius:50%;padding:0;margin:0;border:2px solid var(--line);background:linear-gradient(135deg,${p[0]} 50%,${p[1]} 50%)"></button>`).join("")}</div>
  <p class="muted" style="margin:0">Tap a pair or pick your own, then tap Save details. Choose a dark main colour so white writing stays easy to read.</p>
+ <h3 style="margin-top:14px">Fonts</h3>
+ <label>App font (menus, login, student page)</label><select id="fnt" onchange="previewFont()">${FONTS.map(f=>`<option value="${f[0]}"${(SC.font||"default")==f[0]?" selected":""}>${f[1]}</option>`).join("")}</select>
+ <label>Report card and broadsheet font</label><select id="rfnt" onchange="previewFont()">${FONTS.map(f=>`<option value="${f[0]}"${(SC.reportFont||"default")==f[0]?" selected":""}>${f[1]}</option>`).join("")}</select>
+ <div class="sum" style="font-family:var(--rfont,var(--font,inherit))"><b>Sample:</b> Government Girls Secondary School. Mathematics 85 (A), English Language 72 (A). 0123456789</div>
+ <p class="muted" style="margin:0">The fonts after Verdana download from Google when the page opens, so they need internet. If they can't load, the phone's usual font is used.</p>
  <div class="row"><div><label>Next term begins</label><input id="snx" value="${esc(SC.nextTerm||"")}" placeholder="e.g 12 Jan 2027"></div><div><label>Term ends</label><input id="sen" value="${esc(SC.termEnds||"")}" placeholder="e.g 28 Mar 2027"></div></div>
  <label>Class</label><select onchange="ui.cls=this.value;set()">${opts(classes(),ui.cls)}</select>
  <label>Class teacher for this class</label><input id="ct" value="${esc(T[ui.cls]||"")}">
@@ -409,7 +438,7 @@ window.saveLogo=async()=>{const f=$("lg").files[0];if(!f)return toast("Choose a 
  try{let d=await compressLogo(f,220);if(d.length>150000)d=await compressLogo(f,140);if(d.length>180000)return toast("That picture is too detailed. Try a simpler logo.",5000);await updateDoc(doc(db,"schools",sid),{logo:d});toast("Logo saved");setTimeout(set,400)}catch(e){toast(errMsg(e),5000)}};
 window.clearLogo=async()=>{try{await updateDoc(doc(db,"schools",sid),{logo:""});toast("Logo removed");setTimeout(set,400)}catch(e){toast(errMsg(e),5000)}};
 window.saveCfg=async()=>{const t=Object.assign({},SC.teachers||{}),c1=$("col1").value,c2=$("col2").value;if(lum(c1)>.55){toast("Pick a darker main colour so white writing can be read.",5000);return}t[ui.cls]=$("ct").value.trim();
- try{await updateDoc(doc(db,"schools",sid),{session:$("cs").value.trim(),principal:$("cp").value.trim(),address:$("sa").value.trim(),phone:$("sph").value.trim(),motto:$("smo").value.trim(),term:$("stm").value,grading:$("gr").value,nextTerm:$("snx").value.trim(),termEnds:$("sen").value.trim(),teachers:t,color:c1,color2:c2,checks:Number($("cn").value)||1,caMax:Math.min(60,Math.max(10,Number($("cm").value)||40))});toast("Details saved")}catch(e){toast(errMsg(e),5000)}};
+ try{await updateDoc(doc(db,"schools",sid),{session:$("cs").value.trim(),principal:$("cp").value.trim(),address:$("sa").value.trim(),phone:$("sph").value.trim(),motto:$("smo").value.trim(),term:$("stm").value,grading:$("gr").value,nextTerm:$("snx").value.trim(),termEnds:$("sen").value.trim(),teachers:t,color:c1,color2:c2,font:$("fnt").value,reportFont:$("rfnt").value,checks:Number($("cn").value)||1,caMax:Math.min(60,Math.max(10,Number($("cm").value)||40))});toast("Details saved")}catch(e){toast(errMsg(e),5000)}};
 window.chPin=async()=>{const v=$("np").value.trim();if(!validPin(v))return toast("PIN must be 4 to 8 digits");if(user.email&&!user.email.endsWith("@phone.results.app"))return toast("Change this password in Firebase instead");
  try{await updatePassword(user,pinPw(v));$("np").value="";toast("PIN changed")}catch(e){toast(e.code=="auth/requires-recent-login"?"Please log out, log in again, then change your PIN":errMsg(e),5000)}};
 
