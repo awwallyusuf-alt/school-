@@ -51,25 +51,25 @@ th.sj{white-space:normal;min-width:56px;max-width:74px;font-size:11px;text-align
 .bsheet{page:land}
 @page land{size:landscape}
 @media print{header,nav,.noprint,.toast{display:none!important}body{background:#fff;color:#000;padding:0}.card:not(.sheet){border:0}main{padding:0;max-width:none}
-.sheet{border:3px double #000;outline:1px solid #000;outline-offset:-7px;padding:10px 12px;margin:0;break-inside:avoid;page-break-inside:avoid;font-size:10.5px;line-height:1.25}
-.sheet h2{font-size:15px;margin:0}.sheet h3{font-size:12px;margin:6px 0 3px}
-.sheet .logo{width:46px;height:46px;margin-bottom:2px}
+.sheet{border:3px double var(--brand-print,#000);outline:1px solid var(--gold-print,#000);outline-offset:-7px;padding:10px 12px;margin:0;break-inside:avoid;page-break-inside:avoid;font-size:var(--pfs,13px);line-height:1.3}
+.sheet h2{font-size:calc(var(--pfs,13px) + 4px);margin:0}.sheet h3{font-size:calc(var(--pfs,13px) + 1px);margin:6px 0 3px}
+.sheet .logo{width:56px;height:56px;margin-bottom:2px}
 .sheet .rhead{padding-bottom:4px;margin-bottom:4px}
-.sheet .info3{grid-template-columns:repeat(4,1fr);gap:3px;margin:5px 0;font-size:10px}
-.sheet .info3 div{padding:2px 5px}.sheet .info3 span{font-size:7.5px}
-.sheet table{font-size:10px}.sheet th,.sheet td{padding:2px 5px}
-.sheet .g{min-width:22px;padding:0 4px;font-size:10px}
-.sheet .stats{margin:5px 0;gap:4px}.sheet .stats div{padding:3px}.sheet .stats b{font-size:13px}.sheet .stats span{font-size:8px}
-.sheet .sum{margin-top:5px;padding:5px;font-size:10px}
-.sheet .sigs{margin-top:20px;gap:14px;font-size:10px}
-.sheet .muted{font-size:9px}
+.sheet .info3{grid-template-columns:repeat(4,1fr);gap:3px;margin:5px 0;font-size:calc(var(--pfs,13px) - 1px)}
+.sheet .info3 div{padding:2px 5px}.sheet .info3 span{font-size:calc(var(--pfs,13px) - 5px)}
+.sheet table{font-size:var(--pfs,13px)}.sheet th,.sheet td{padding:2px 5px}
+.sheet .g{min-width:22px;padding:0 4px;font-size:calc(var(--pfs,13px) - 2px)}
+.sheet .stats{margin:5px 0;gap:4px}.sheet .stats div{padding:3px}.sheet .stats b{font-size:calc(var(--pfs,13px) + 2px)}.sheet .stats span{font-size:calc(var(--pfs,13px) - 4px)}
+.sheet .sum{margin-top:5px;padding:5px;font-size:calc(var(--pfs,13px) - 2px)}
+.sheet .sigs{margin-top:26px;gap:14px;font-size:calc(var(--pfs,13px) - 1px)}
+.sheet .muted{font-size:calc(var(--pfs,13px) - 3px)}
 body[data-fit="2"] .sheet{zoom:.88}body[data-fit="3"] .sheet{zoom:.78}
 .scroll{overflow:visible!important}
 .sheet table{width:100%;table-layout:auto}
 .sheet th,.sheet td{white-space:normal;overflow-wrap:anywhere}
-.sheet th.sj{min-width:0;max-width:none;font-size:8px;padding:2px}
+.sheet th.sj{min-width:0;max-width:none;font-size:calc(var(--pfs,13px) - 3px);padding:2px}
 .sheet td.sj{padding:2px}
-.bsheet table{font-size:9px}.bsheet th,.bsheet td{padding:2px 3px}.sheet th,.sheet td{border:1px solid #444}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}:root{--bg:#fff;--surface:#fff;--ink:#000;--line:#bbb}}
+.bsheet table{font-size:var(--pfs,13px)}.bsheet th,.bsheet td{padding:3px 4px}.sheet th,.sheet td{border:1px solid #444}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}:root{--bg:#fff;--surface:#fff;--ink:#000;--line:#bbb}}
 </style></head>
 <body>
 <header><div class="crest" id="crest">🎓</div><div><h1 id="sch">School Results Portal</h1><small>Results portal</small></div><button id="outBtn" class="hide noprint" onclick="logout()">Log out</button></header>
@@ -125,7 +125,22 @@ function secOf(cls){const e=subjRaw().find(x=>x.startsWith("@sec|"+cls+"|"));if(
 function errMsg(e){const c=e&&e.code||"";if(/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c))return"Wrong phone number or PIN";if(c=="auth/too-many-requests")return"Too many attempts. Wait a few minutes and try again.";if(c=="permission-denied")return"No permission for that action";return c||(e&&e.message)||"Something went wrong"}
 function unsubAll(){for(const k in subs){try{subs[k]()}catch(e){}}subs={}}
 function sub(k,fn){if(subs[k])subs[k]();subs[k]=fn}
-function applyHeader(){$("sch").textContent=SC?SC.name:(adminMode?"Platform Admin":"School Results Portal");document.title=SC?SC.name+" Results":"School Results Portal";if(logoOk())$("crest").innerHTML=`<img src="${SC.logo}" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:50%;background:#fff">`;else $("crest").textContent=SC?SC.name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase():"🎓"}
+const pfsGet=()=>{try{return localStorage.getItem("pfs")||"13"}catch(e){return"13"}};
+window.setPfs=v=>{try{localStorage.setItem("pfs",v)}catch(e){}document.documentElement.style.setProperty("--pfs",v+"px")};
+document.documentElement.style.setProperty("--pfs",pfsGet()+"px");
+const pfsBox=()=>`<div class="noprint" style="display:flex;gap:8px;align-items:center;margin-top:8px"><label style="margin:0;white-space:nowrap">Print text size</label><select onchange="setPfs(this.value)" style="margin:0">${[10,11,12,13,14,15].map(n=>`<option value="${n}"${n==pfsGet()?" selected":""}>${n}</option>`).join("")}</select></div>`;
+const hexOk=c=>/^#[0-9a-fA-F]{6}$/.test(c||"");
+function lum(h){const n=parseInt(h.slice(1),16),f=v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)};return .2126*f(n>>16&255)+.7152*f(n>>8&255)+.0722*f(n&255)}
+function lighten(h,p){const n=parseInt(h.slice(1),16),m=v=>Math.round(v+(255-v)*p).toString(16).padStart(2,"0");return"#"+m(n>>16&255)+m(n>>8&255)+m(n&255)}
+function paintTheme(c,c2){const r=document.documentElement.style,dark=window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches;
+ if(hexOk(c)){r.setProperty("--brand",dark?lighten(c,.35):c);r.setProperty("--brand-print",c)}else{r.removeProperty("--brand");r.removeProperty("--brand-print")}
+ if(hexOk(c2)){r.setProperty("--gold",c2);r.setProperty("--gold-print",c2)}else{r.removeProperty("--gold");r.removeProperty("--gold-print")}
+ const m=document.querySelector('meta[name="theme-color"]');if(m)m.content=hexOk(c)?c:"#0b5d2a"}
+const applyTheme=()=>paintTheme(SC&&SC.color,SC&&SC.color2);
+const PRESETS=[["#0b5d2a","#c9a227","Green and gold"],["#12306b","#e0b43a","Navy and gold"],["#7b1e2b","#e0b43a","Maroon and gold"],["#1565c0","#ff9800","Blue and orange"],["#5b2a86","#e0b43a","Purple and gold"],["#b71c1c","#1565c0","Red and blue"],["#00695c","#ffc107","Teal and yellow"]];
+window.preset=(a,b)=>{$("col1").value=a;$("col2").value=b;paintTheme(a,b)};
+window.previewTheme=()=>paintTheme($("col1").value,$("col2").value);
+function applyHeader(){applyTheme();$("sch").textContent=SC?SC.name:(adminMode?"Platform Admin":"School Results Portal");document.title=SC?SC.name+" Results":"School Results Portal";if(logoOk())$("crest").innerHTML=`<img src="${SC.logo}" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:50%;background:#fff">`;else $("crest").textContent=SC?SC.name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase():"🎓"}
 
 // ---------- accounts without logging the admin out ----------
 async function createAccount(phone,pin){
@@ -245,6 +260,7 @@ function board(){
  <div><label>Class</label><select onchange="setCls(this.value)">${opts(classes(),ui.cls)}</select></div>
  <div><label>Term</label><select onchange="boardTerm(this.value)">${opts([...TERMS,"Cumulative"],cu?"Cumulative":ui.term)}</select></div></div>
  ${role=="admin"&&!cu?(()=>{const on=releases.includes(dk(ui.cls)+"__"+dk(ui.term));return`<button class="noprint ${on?"":"ghost"}" onclick="toggleRelease()">${on?"✅ Released to students (tap to hide)":"Release "+esc(ui.term)+" results to "+esc(ui.cls)+" students"}</button>`})():""}
+ ${role=="admin"&&!cu?`<div class="row noprint" style="margin-top:6px"><button class="ghost" onclick="releaseAll(true)">Release all classes</button><button class="ghost" onclick="releaseAll(false)">Hide all classes</button></div>`:""}
  <h3 style="text-align:center;margin-top:14px">${logoHTML()}${esc(SC.name)}<br>${esc(ui.cls)} · ${cu?"Cumulative (all terms)":esc(ui.term)} · ${esc(SC.session||"")}</h3>
  ${cu?`<p class="muted" style="text-align:center;margin:0">Each subject column adds up the terms.</p>`:""}
  <div class="scroll"><table><thead><tr><th>Pos</th><th>Name</th>${SJ.map(j=>`<th class="sj">${esc(j)}</th>`).join("")}<th>Total</th><th>Out of</th><th>%</th><th>Grade</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${posB(r.pos)}</td><td>${esc(r.st.name)}</td>${SJ.map(j=>{const c=cell(r.st,j);return`<td class="sj"${c!==null&&!cu&&c<40?' style="color:var(--red);font-weight:700"':""}>${c===null?"-":c}</td>`}).join("")}<td><b>${r.total}</b></td><td>${r.max}</td><td><b>${r.perc.toFixed(1)}</b></td><td>${gb(r.g)}</td></tr>`).join("")||`<tr><td colspan="${6+SJ.length}" class="muted">No students in this class yet. Add them in People.</td></tr>`}</tbody></table></div>
@@ -252,9 +268,13 @@ function board(){
  <div class="sum">Students: ${rows.length} · Class average: ${rows.length?(rows.reduce((a,b)=>a+b.perc,0)/rows.length).toFixed(1):0}%</div>
  ${cu?"":`<button class="ghost noprint" style="border-color:#25D366" onclick="waView()">📲 Send results to parents on WhatsApp</button>
  <button class="ghost noprint" onclick="recalc()">Recalculate every student's position</button>`}
- <button class="noprint" onclick="window.print()">Print / Save as PDF</button>
+ ${pfsBox()}
+ <button class="noprint" onclick="printBoard()">Print / Save as PDF (landscape)</button>
  <div class="sigs"><div>Class teacher${(SC.teachers||{})[ui.cls]?": "+esc(SC.teachers[ui.cls]):""}</div><div>Principal${SC.principal?": "+esc(SC.principal):""}</div></div></div>`}
 window.board=board;
+window.releaseAll=on=>{const t=ui.term;
+ ask(on?`Release ${t} results for ALL classes? Students can then check them.`:`Hide ${t} results for ALL classes?`,async()=>{
+  try{await commit(classes().map(c=>({ref:doc(db,"schools",sid,"releases",dk(c)+"__"+dk(t)),...(on?{data:{cls:c,term:t,ts:serverTimestamp()}}:{del:true})})));toast(on?"Released for all classes":"Hidden for all classes")}catch(e){toast(errMsg(e),5000)}})};
 window.toggleRelease=async()=>{const id=dk(ui.cls)+"__"+dk(ui.term),on=releases.includes(id),ref=doc(db,"schools",sid,"releases",id);
  try{if(on)await deleteDoc(ref);else await setDoc(ref,{cls:ui.cls,term:ui.term,ts:serverTimestamp()});toast(on?"Results hidden from students":"Released. Students can now check once.")}catch(e){toast(errMsg(e),5000)}};
 window.recalc=async()=>{try{await commit(computeReports(ui.cls,results,[ui.term]));toast("Positions updated for "+ui.cls)}catch(e){toast("Could not update: "+errMsg(e),5000)}};
@@ -369,6 +389,10 @@ function set(){const T=SC.teachers||{},ad=role=="admin";
  <label>School address</label><input id="sa" value="${esc(SC.address||"")}">
  <div class="row"><div><label>School phone</label><input id="sph" value="${esc(SC.phone||"")}"></div><div><label>Motto</label><input id="smo" value="${esc(SC.motto||"")}"></div></div>
  <div class="row"><div><label>Current term</label><select id="stm">${opts(TERMS,SC.term&&TERMS.includes(SC.term)?SC.term:TERMS[0])}</select></div><div><label>Grading</label><select id="gr"><option value="simple"${SC.grading!="waec"?" selected":""}>A to F (70+ is A)</option><option value="waec"${SC.grading=="waec"?" selected":""}>WAEC (A1 to F9)</option></select></div></div>
+ <h3 style="margin-top:14px">School colours</h3>
+ <div class="row"><div><label>Main colour (header and buttons)</label><input id="col1" type="color" value="${hexOk(SC.color)?SC.color:"#0b5d2a"}" oninput="previewTheme()" style="height:44px;padding:2px"></div><div><label>Second colour (accent)</label><input id="col2" type="color" value="${hexOk(SC.color2)?SC.color2:"#c9a227"}" oninput="previewTheme()" style="height:44px;padding:2px"></div></div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">${PRESETS.map(p=>`<button type="button" aria-label="${p[2]}" title="${p[2]}" onclick="preset('${p[0]}','${p[1]}')" style="width:40px;height:40px;border-radius:50%;padding:0;margin:0;border:2px solid var(--line);background:linear-gradient(135deg,${p[0]} 50%,${p[1]} 50%)"></button>`).join("")}</div>
+ <p class="muted" style="margin:0">Tap a pair or pick your own, then tap Save details. Choose a dark main colour so white writing stays easy to read.</p>
  <div class="row"><div><label>Next term begins</label><input id="snx" value="${esc(SC.nextTerm||"")}" placeholder="e.g 12 Jan 2027"></div><div><label>Term ends</label><input id="sen" value="${esc(SC.termEnds||"")}" placeholder="e.g 28 Mar 2027"></div></div>
  <label>Class</label><select onchange="ui.cls=this.value;set()">${opts(classes(),ui.cls)}</select>
  <label>Class teacher for this class</label><input id="ct" value="${esc(T[ui.cls]||"")}">
@@ -384,8 +408,8 @@ function compressLogo(file,max){return new Promise((res,rej)=>{const r=new FileR
 window.saveLogo=async()=>{const f=$("lg").files[0];if(!f)return toast("Choose a picture first");
  try{let d=await compressLogo(f,220);if(d.length>150000)d=await compressLogo(f,140);if(d.length>180000)return toast("That picture is too detailed. Try a simpler logo.",5000);await updateDoc(doc(db,"schools",sid),{logo:d});toast("Logo saved");setTimeout(set,400)}catch(e){toast(errMsg(e),5000)}};
 window.clearLogo=async()=>{try{await updateDoc(doc(db,"schools",sid),{logo:""});toast("Logo removed");setTimeout(set,400)}catch(e){toast(errMsg(e),5000)}};
-window.saveCfg=async()=>{const t=Object.assign({},SC.teachers||{});t[ui.cls]=$("ct").value.trim();
- try{await updateDoc(doc(db,"schools",sid),{session:$("cs").value.trim(),principal:$("cp").value.trim(),address:$("sa").value.trim(),phone:$("sph").value.trim(),motto:$("smo").value.trim(),term:$("stm").value,grading:$("gr").value,nextTerm:$("snx").value.trim(),termEnds:$("sen").value.trim(),teachers:t,checks:Number($("cn").value)||1,caMax:Math.min(60,Math.max(10,Number($("cm").value)||40))});toast("Details saved")}catch(e){toast(errMsg(e),5000)}};
+window.saveCfg=async()=>{const t=Object.assign({},SC.teachers||{}),c1=$("col1").value,c2=$("col2").value;if(lum(c1)>.55){toast("Pick a darker main colour so white writing can be read.",5000);return}t[ui.cls]=$("ct").value.trim();
+ try{await updateDoc(doc(db,"schools",sid),{session:$("cs").value.trim(),principal:$("cp").value.trim(),address:$("sa").value.trim(),phone:$("sph").value.trim(),motto:$("smo").value.trim(),term:$("stm").value,grading:$("gr").value,nextTerm:$("snx").value.trim(),termEnds:$("sen").value.trim(),teachers:t,color:c1,color2:c2,checks:Number($("cn").value)||1,caMax:Math.min(60,Math.max(10,Number($("cm").value)||40))});toast("Details saved")}catch(e){toast(errMsg(e),5000)}};
 window.chPin=async()=>{const v=$("np").value.trim();if(!validPin(v))return toast("PIN must be 4 to 8 digits");if(user.email&&!user.email.endsWith("@phone.results.app"))return toast("Change this password in Firebase instead");
  try{await updatePassword(user,pinPw(v));$("np").value="";toast("PIN changed")}catch(e){toast(e.code=="auth/requires-recent-login"?"Please log out, log in again, then change your PIN":errMsg(e),5000)}};
 
@@ -403,8 +427,10 @@ function cardHTML(st,my,pos,size,showBack,rm){
  <p class="muted" style="margin:8px 0 0"><b>Key:</b> ${waec?"A1 75+ | B2 70+ | B3 65+ | C4 60+ | C5 55+ | C6 50+ | D7 45+ | E8 40+ | F9 below 40":"A 70+ | B 60-69 | C 50-59 | D 40-49 | F 0-39"}${my.some(r=>r.ca!==undefined)?" · CA = continuous assessment, Total = CA + Exam":""}</p>
  <div class="sigs"><div>Class teacher${tch?": "+esc(tch):""}</div><div>Principal${SC.principal?": "+esc(SC.principal):""}</div></div>
  <button class="noprint" style="background:#25D366" onclick="shareCard()">📲 Send to WhatsApp</button>
+ ${pfsBox()}
  <button class="noprint" onclick="printFit()">Print / Save as PDF (one page)</button></div>`}
-window.printFit=()=>{const rows=document.querySelectorAll(".sheet tbody tr").length;document.body.dataset.fit=rows>20?"3":rows>14?"2":"1";window.print()};
+window.printBoard=()=>{const cols=document.querySelectorAll(".bsheet thead th.sj").length*Number(pfsGet())/13;document.body.dataset.fit=cols>16?"3":cols>12?"2":"1";window.print()};
+window.printFit=()=>{const rows=document.querySelectorAll(".sheet tbody tr").length*Number(pfsGet())/13;document.body.dataset.fit=rows>20?"3":rows>14?"2":"1";window.print()};
 function waMessage(c){const n=c.my.length,total=c.my.reduce((a,b)=>a+b.score,0),avg=n?total/n:0;
  const lines=c.my.slice().sort((a,b)=>a.subj.localeCompare(b.subj)).map(r=>`${r.subj}: ${r.ca!==undefined?`CA ${r.ca} + Exam ${r.exam} = `:""}${r.score} (${grade(r.score)})`);
  return`*${SC.name}*\nReport card: *${c.st.name}* (${c.st.cls})\n${c.term}, ${SC.session||""}\n\n${lines.join("\n")||"No results yet"}\n\nTotal: ${total} of ${n*100}\nAverage: ${avg.toFixed(1)}% (${n?grade(avg):"-"})\nPosition: ${c.pos?ord(c.pos)+" of "+c.size:"-"}${c.rm&&c.rm.daysOpen?`\nAttendance: ${c.rm.present||0} of ${c.rm.daysOpen} days`:""}`}
