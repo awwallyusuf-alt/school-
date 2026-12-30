@@ -365,6 +365,7 @@ function stu(){
  <button onclick="bulkAdd()">Add all</button></div>
  <div class="card"><h3>Students in</h3><select onchange="setCls(this.value);stu()">${opts(classes(),ui.cls)}</select><label>Result check status for</label><select onchange="setTerm(this.value)">${opts(TERMS,TERMS.includes(ui.term)?ui.term:TERMS[0])}</select>
  <button class="ghost" onclick="codesView()">🔑 Show or print all login codes for this class</button>
+ ${ad?`<button class="ghost" onclick="feeView()">💬 Send school fee reminders on WhatsApp</button>`:""}
  <table style="margin-top:8px"><tbody>${list.map(s=>{const ck=checks.find(c=>c.uid==s.uid&&c.term==ui.term);return`<tr><td>${esc(s.name)}<div class="muted">${ck?"✓ Checked "+esc(ui.term)+" ("+(ck.count||1)+" of "+limLabel()+")":"Not checked yet"}${s.blocked?' · <b style="color:var(--red)">ON HOLD</b>':""}</div></td><td style="text-align:right"><div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><button class="sm" onclick="showCodeFor('${esc(s.uid)}')">Code</button><button class="sm ghost" onclick="card('${esc(s.uid)}')">Report</button>${ck&&(ck.count||1)>0?`<button class="sm ghost" onclick="allowAgain('${esc(s.uid)}')">Allow again</button>`:""}<button class="sm ghost" onclick="resetChecks('${esc(s.uid)}')">Reset checks</button>${ad?`<button class="sm ghost" onclick="toggleBlock('${esc(s.uid)}')">${s.blocked?"Unhold":"Hold"}</button><button class="sm red" onclick="delMem('${esc(s.uid)}')">Delete</button>`:""}</div></td></tr>`}).join("")||`<tr><td class="muted">No students in this class yet.</td></tr>`}</tbody></table></div>
  ${ad?`<div class="card"><h3>Teachers and admins</h3><table><tbody>${staff.map(s=>`<tr><td>${esc(s.name)}<div class="muted">${esc(s.phone||"")} · ${esc(s.role)}</div></td><td style="text-align:right"><button class="sm red" onclick="delMem('${esc(s.uid)}')">Remove</button></td></tr>`).join("")||`<tr><td class="muted">None yet.</td></tr>`}</tbody></table>
  <h3 style="margin-top:14px">Add a teacher or admin</h3><p class="muted">Teachers and admins log in with phone number and PIN.</p><input id="tn" placeholder="Full name"><div class="row"><input id="tp" type="tel" placeholder="Phone number"><input id="tx" inputmode="numeric" placeholder="PIN"></div>
@@ -458,6 +459,27 @@ function cardHTML(st,my,pos,size,showBack,rm){
  <button class="noprint" style="background:#25D366" onclick="shareCard()">📲 Send to WhatsApp</button>
  ${pfsBox()}
  <button class="noprint" onclick="printFit()">Print / Save as PDF (one page)</button></div>`}
+// ---------- school fee reminders (opens the phone's own message app, one parent at a time) ----------
+const feeKey=()=>"fee:"+sid+":"+ui.cls+":"+ui.term;
+const feeSentGet=()=>{try{return JSON.parse(localStorage.getItem(feeKey())||"{}")}catch(e){return{}}};
+const feeMsgDefault="Dear parent, this is a gentle reminder about the {term} school fees for {student} ({class}), {school}. Thank you.";
+const feeMsgGet=()=>{try{return localStorage.getItem("feeMsg:"+sid)||feeMsgDefault}catch(e){return feeMsgDefault}};
+window.feeSaveMsg=()=>{try{localStorage.setItem("feeMsg:"+sid,$("fm").value)}catch(e){}};
+function feeText(st){const v=id=>($(id)?$(id).value.trim():""),amt=v("fa").replace(/\D/g,""),dt=v("fd");
+ return v("fm").replace(/\{student\}/g,st.name).replace(/\{class\}/g,st.cls).replace(/\{school\}/g,SC.name).replace(/\{term\}/g,ui.term)+(amt?" Amount: ₦"+Number(amt).toLocaleString()+".":"")+(dt?" Please pay by "+dt+".":"")}
+window.feeView=()=>{ui.card=true;ui.rc=false;
+ $("app").innerHTML=`<button class="ghost noprint" style="margin:0 0 10px" onclick="go('stu')">Back</button>
+ <div class="card"><h2>School fee reminder</h2><p class="muted" style="margin-top:0">${esc(ui.cls)} · ${esc(ui.term)}. Tap Send on WhatsApp beside a name. WhatsApp opens with the reminder ready for that parent, and you only need to tap send.</p>
+ <label>Amount (optional)</label><input id="fa" inputmode="numeric" placeholder="e.g 45000" oninput="feeRows()">
+ <label>Pay before (optional)</label><input id="fd" placeholder="e.g 15 January 2027">
+ <label>Message</label><textarea id="fm" rows="5" onchange="feeSaveMsg()">${esc(feeMsgGet())}</textarea>
+ <p class="muted" style="margin:0">You can use {student} {class} {school} {term} in the message.</p>
+ <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fh" style="width:auto;margin:0" onchange="feeRows()"> Only students on hold (unpaid)</label>
+ <div id="feeList"></div></div>`;feeRows();window.scrollTo(0,0)};
+window.feeRows=()=>{const only=$("fh")&&$("fh").checked,sent=feeSentGet(),list=students(ui.cls).filter(x=>!only||x.blocked);
+ $("feeList").innerHTML=`<table><tbody>${list.map(x=>{const ph=String(x.phone||"").replace(/\D/g,""),done=sent[x.uid];return`<tr><td>${esc(x.name)}${x.blocked?' <span class="muted">· on hold</span>':""}<div class="muted">${ph?esc(ph):"No parent phone saved"}${done?" · ✓ reminded":""}</div></td><td style="text-align:right;white-space:nowrap">${ph?`<button class="sm" style="background:#25D366" onclick="feeWa('${esc(x.uid)}')">Send on WhatsApp</button>`:""}</td></tr>`}).join("")||`<tr><td class="muted">No students to show.</td></tr>`}</tbody></table>`};
+function feeMark(uid){const m=feeSentGet();m[uid]=1;try{localStorage.setItem(feeKey(),JSON.stringify(m))}catch(e){}setTimeout(feeRows,600)}
+window.feeWa=uid=>{const x=members.find(m=>m.uid==uid),ph=x&&String(x.phone||"").replace(/\D/g,"");if(!ph)return;feeSaveMsg();feeMark(uid);window.open("https://wa.me/"+ph+"?text="+encodeURIComponent(feeText(x)),"_blank")};
 window.printBoard=()=>{const cols=document.querySelectorAll(".bsheet thead th.sj").length*Number(pfsGet())/13;document.body.dataset.fit=cols>16?"3":cols>12?"2":"1";window.print()};
 window.printFit=()=>{const rows=document.querySelectorAll(".sheet tbody tr").length*Number(pfsGet())/13;document.body.dataset.fit=rows>20?"3":rows>14?"2":"1";window.print()};
 function waMessage(c){const n=c.my.length,total=c.my.reduce((a,b)=>a+b.score,0),avg=n?total/n:0;
