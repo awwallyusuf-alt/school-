@@ -40,6 +40,7 @@ nav button[aria-selected=true]{color:var(--brand);box-shadow:inset 0 3px 0 var(-
 .sheet th,.sheet td{border:1px solid var(--line)}
 .sheet th{background:var(--bg)}
 @media (min-width:900px){main{max-width:1100px}.card{padding:18px}}
+@media print{.hist{break-after:page;page-break-after:always}.hist:last-child{break-after:auto;page-break-after:auto}}
 .logo{width:64px;height:64px;object-fit:contain;display:block;margin:0 auto 4px}
 .hide{display:none!important}.muted{color:var(--mute);font-size:13px}
 .sum{background:var(--bg);border-radius:8px;padding:10px;margin-top:10px;font-size:13px}
@@ -78,7 +79,7 @@ body[data-fit="2"] .sheet{zoom:.88}body[data-fit="3"] .sheet{zoom:.78}
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getFirestore,doc,setDoc,getDoc,getDocs,updateDoc,deleteDoc,onSnapshot,collection,query,where,writeBatch,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,doc,setDoc,getDoc,getDocs,updateDoc,deleteDoc,onSnapshot,collection,query,where,writeBatch,serverTimestamp,getCountFromServer} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {getAuth,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,onAuthStateChanged,updatePassword} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 const CFG={apiKey:"AIzaSyD-WZ8b3TKX-Fdf7uYW__aPdGl3THQ0ndo",authDomain:"yankaba-fresh-13c3d.firebaseapp.com",projectId:"yankaba-fresh-13c3d",appId:"1:312996000732:web:220f442a9fef35fa329519"};
@@ -237,8 +238,8 @@ function rank(cls,term,arr){
  arr=arr||results;
  const rows=students(cls).map(st=>{const my=arr.filter(r=>r.uid==st.uid&&(term=="Cumulative"||r.term==term)),total=my.reduce((a,b)=>a+b.score,0),n=my.length,avg=n?total/n:0;return{st,total,n,max:n*100,perc:avg,g:grade(avg)}});
  rows.sort((a,b)=>b.total-a.total||a.st.name.localeCompare(b.st.name));let pos=0,last=-1;rows.forEach((r,i)=>{if(r.total!==last){pos=i+1;last=r.total}r.pos=pos});return rows}
-function computeReports(cls,arr,terms){const out=[];for(const t of (terms||TERMS)){const rows=rank(cls,t,arr);rows.forEach(r=>out.push({ref:doc(db,"schools",sid,"reports",r.st.uid+"__"+dk(t)),data:{uid:r.st.uid,cls,term:t,total:r.total,n:r.n,avg:Math.round(r.perc*10)/10,pos:r.pos,size:rows.length}}))}return out}
-async function commit(ops){for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);ops.slice(i,i+400).forEach(o=>o.del?b.delete(o.ref):b.set(o.ref,o.data));await b.commit()}}
+function computeReports(cls,arr,terms){const out=[];for(const t of (terms||TERMS)){const rows=rank(cls,t,arr);rows.forEach(r=>out.push({ref:doc(db,"schools",sid,"reports",r.st.uid+"__"+dk(t)),data:{uid:r.st.uid,cls,term:t,total:r.total,n:r.n,has:r.n>0,avg:Math.round(r.perc*10)/10,pos:r.pos,size:rows.length}}))}return out}
+async function commit(ops){for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);ops.slice(i,i+400).forEach(o=>o.del?b.delete(o.ref):o.upd?b.update(o.ref,o.upd):b.set(o.ref,o.data));await b.commit()}}
 
 // ---------- staff (admin / teacher) ----------
 let memCls=[],memStaff=[],checks=[],releases=[],remarks=[],locks=[],lastCard=null;
@@ -265,11 +266,11 @@ function subTermData(){
 window.setTerm=t=>{ui.cum=false;ui.term=t;subTermData();if(ui.card&&ui.rc)renderStaffCard();else showStaff()};
 window.setCls=c=>{ui.cls=c;subResults();showStaff()};
 const TABS=[["board","📊","Broadsheet"],["enter","✏️","Scores"],["stu","👩‍🎓","People"],["rem","📅","Attendance"],["set","⚙️","Settings"]];
-window.go=t=>{tab=t;ui.card=false;ui.rc=false;ui.cum=false;showStaff()};
+window.go=t=>{tab=t;ui.card=false;ui.rc=false;ui.cum=false;ui.pv=false;showStaff()};
 function showStaff(){$("nav").classList.remove("hide");
  $("nav").innerHTML=TABS.map(t=>`<button role="tab" aria-selected="${t[0]==tab}" onclick="go('${t[0]}')"><div>${t[1]}</div>${t[2]}</button>`).join("");
  ({board,enter,stu,rem,set})[tab]();window.scrollTo(0,0)}
-function refresh(){if(!me||role=="student")return;if(ui.card){if(ui.rc)renderStaffCard();return}if(tab=="board")board();else if(tab=="stu"&&!(document.activeElement&&["INPUT","TEXTAREA"].includes(document.activeElement.tagName)))stu();else if(tab=="rem"&&!(document.activeElement&&["INPUT","TEXTAREA"].includes(document.activeElement.tagName)))rem();else if(tab=="enter"&&!(document.activeElement&&(document.activeElement.classList.contains("ca")||document.activeElement.classList.contains("ex")||document.activeElement.id=="ns")))enter()}
+function refresh(){if(!me||role=="student")return;if(ui.card){if(ui.rc)renderStaffCard();else if(ui.pv)promoteView();return}if(tab=="board")board();else if(tab=="stu"&&!(document.activeElement&&["INPUT","TEXTAREA"].includes(document.activeElement.tagName)))stu();else if(tab=="rem"&&!(document.activeElement&&["INPUT","TEXTAREA"].includes(document.activeElement.tagName)))rem();else if(tab=="enter"&&!(document.activeElement&&(document.activeElement.classList.contains("ca")||document.activeElement.classList.contains("ex")||document.activeElement.id=="ns")))enter()}
 
 let cum=[],cumKey="";
 async function loadCum(){cum=[];cumKey=ui.cls;$("app").innerHTML='<div class="card">Loading all terms…</div>';
@@ -366,7 +367,8 @@ function stu(){
  <div class="card"><h3>Students in</h3><select onchange="setCls(this.value);stu()">${opts(classes(),ui.cls)}</select><label>Result check status for</label><select onchange="setTerm(this.value)">${opts(TERMS,TERMS.includes(ui.term)?ui.term:TERMS[0])}</select>
  <button class="ghost" onclick="codesView()">🔑 Show or print all login codes for this class</button>
  ${ad?`<button class="ghost" onclick="feeView()">💬 Send school fee reminders on WhatsApp</button>`:""}
- <table style="margin-top:8px"><tbody>${list.map(s=>{const ck=checks.find(c=>c.uid==s.uid&&c.term==ui.term);return`<tr><td>${esc(s.name)}<div class="muted">${ck?"✓ Checked "+esc(ui.term)+" ("+(ck.count||1)+" of "+limLabel()+")":"Not checked yet"}${s.blocked?' · <b style="color:var(--red)">ON HOLD</b>':""}</div></td><td style="text-align:right"><div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><button class="sm" onclick="showCodeFor('${esc(s.uid)}')">Code</button><button class="sm ghost" onclick="card('${esc(s.uid)}')">Report</button>${ck&&(ck.count||1)>0?`<button class="sm ghost" onclick="allowAgain('${esc(s.uid)}')">Allow again</button>`:""}<button class="sm ghost" onclick="resetChecks('${esc(s.uid)}')">Reset checks</button>${ad?`<button class="sm ghost" onclick="toggleBlock('${esc(s.uid)}')">${s.blocked?"Unhold":"Hold"}</button><button class="sm red" onclick="delMem('${esc(s.uid)}')">Delete</button>`:""}</div></td></tr>`}).join("")||`<tr><td class="muted">No students in this class yet.</td></tr>`}</tbody></table></div>
+ ${ad?`<button class="ghost" onclick="promoteView()">🎓 Promote class / Graduate</button>`:""}
+ <table style="margin-top:8px"><tbody>${list.map(s=>{const ck=checks.find(c=>c.uid==s.uid&&c.term==ui.term);return`<tr><td>${esc(s.name)}<div class="muted">${ck?"✓ Checked "+esc(ui.term)+" ("+(ck.count||1)+" of "+limLabel()+")":"Not checked yet"}${s.blocked?' · <b style="color:var(--red)">ON HOLD</b>':""}</div></td><td style="text-align:right"><div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><button class="sm" onclick="showCodeFor('${esc(s.uid)}')">Code</button><button class="sm ghost" onclick="card('${esc(s.uid)}')">Report</button><button class="sm ghost" onclick="historyView('${esc(s.uid)}')">History</button>${ck&&(ck.count||1)>0?`<button class="sm ghost" onclick="allowAgain('${esc(s.uid)}')">Allow again</button>`:""}<button class="sm ghost" onclick="resetChecks('${esc(s.uid)}')">Reset checks</button>${ad?`<button class="sm ghost" onclick="toggleBlock('${esc(s.uid)}')">${s.blocked?"Unhold":"Hold"}</button><button class="sm red" onclick="delMem('${esc(s.uid)}')">Delete</button>`:""}</div></td></tr>`}).join("")||`<tr><td class="muted">No students in this class yet.</td></tr>`}</tbody></table></div>
  ${ad?`<div class="card"><h3>Teachers and admins</h3><table><tbody>${staff.map(s=>`<tr><td>${esc(s.name)}<div class="muted">${esc(s.phone||"")} · ${esc(s.role)}</div></td><td style="text-align:right"><button class="sm red" onclick="delMem('${esc(s.uid)}')">Remove</button></td></tr>`).join("")||`<tr><td class="muted">None yet.</td></tr>`}</tbody></table>
  <h3 style="margin-top:14px">Add a teacher or admin</h3><p class="muted">Teachers and admins log in with phone number and PIN.</p><input id="tn" placeholder="Full name"><div class="row"><input id="tp" type="tel" placeholder="Phone number"><input id="tx" inputmode="numeric" placeholder="PIN"></div>
  <select id="tr"><option value="teacher">Teacher (enters scores, adds students)</option><option value="admin">Admin (full control)</option></select><button onclick="addStaff()">Add</button></div>`:""}`}
@@ -480,6 +482,66 @@ window.feeRows=()=>{const only=$("fh")&&$("fh").checked,sent=feeSentGet(),list=s
  $("feeList").innerHTML=`<table><tbody>${list.map(x=>{const ph=String(x.phone||"").replace(/\D/g,""),done=sent[x.uid];return`<tr><td>${esc(x.name)}${x.blocked?' <span class="muted">· on hold</span>':""}<div class="muted">${ph?esc(ph):"No parent phone saved"}${done?" · ✓ reminded":""}</div></td><td style="text-align:right;white-space:nowrap">${ph?`<button class="sm" style="background:#25D366" onclick="feeWa('${esc(x.uid)}')">Send on WhatsApp</button>`:""}</td></tr>`}).join("")||`<tr><td class="muted">No students to show.</td></tr>`}</tbody></table>`};
 function feeMark(uid){const m=feeSentGet();m[uid]=1;try{localStorage.setItem(feeKey(),JSON.stringify(m))}catch(e){}setTimeout(feeRows,600)}
 window.feeWa=uid=>{const x=members.find(m=>m.uid==uid),ph=x&&String(x.phone||"").replace(/\D/g,"");if(!ph)return;feeSaveMsg();feeMark(uid);window.open("https://wa.me/"+ph+"?text="+encodeURIComponent(feeText(x)),"_blank")};
+// ---------- promote class / graduate (history is kept in the archive, codes and phones stay the same) ----------
+const finalClass=c=>/primary ?6|basic ?6|^p ?6$/i.test(c)||(/ss ?3/i.test(c)&&!/jss/i.test(c));
+function guessNext(c){const m=c.match(/\d+/);if(m){const cand=c.replace(m[0],String(+m[0]+1));if(classes().includes(cand))return cand}
+ if(finalClass(c))return"__grad__";const i=classes().indexOf(c);return classes()[i+1]||"__grad__"}
+window.promoteView=()=>{ui.card=true;ui.rc=false;ui.pv=true;
+ const from=ui.cls,list=students(from);if(!ui.pUn||ui.pUnCls!==from){ui.pUn=new Set();ui.pUnCls=from}
+ if(!ui.pTo||ui.pTo.from!==from)ui.pTo={from,v:guessNext(from)};
+ const to=ui.pTo.v,grad=to=="__grad__";
+ $("app").innerHTML=`<button class="ghost noprint" style="margin:0 0 10px" onclick="go('stu')">Back</button>
+ <div class="card"><h2>🎓 Promote class</h2>
+ <p class="muted" style="margin-top:0">Do this at the end of the session, <b>before</b> you change the session in Settings. Start with the highest class (for example SS3, then SS2, then SS1). Students keep the same login code and parent phone. Their old results are saved in the archive, never deleted.</p>
+ <label>From class</label><select onchange="promFrom(this.value)">${opts(classes(),from)}</select>
+ <label>To class</label><select onchange="promTo(this.value)">${classes().filter(c=>c!==from).map(c=>`<option value="${esc(c)}"${c==to?" selected":""}>${esc(c)}</option>`).join("")}<option value="__grad__"${grad?" selected":""}>🎓 Graduated (finished school)</option></select>
+ <p id="pwarn" style="color:var(--red);margin:4px 0"></p>
+ <h3>${list.length} student${list.length==1?"":"s"} in ${esc(from)}</h3><p class="muted" style="margin-top:0">Ticked students move. Untick a student who is repeating the class.</p>
+ <table><tbody>${list.map(x=>`<tr><td style="width:40px"><input type="checkbox" style="width:auto;margin:0" ${ui.pUn.has(x.uid)?"":"checked"} onchange="promTick('${esc(x.uid)}',this.checked)" aria-label="Move ${esc(x.name)}"></td><td>${esc(x.name)}</td></tr>`).join("")||`<tr><td class="muted">No students in this class.</td></tr>`}</tbody></table>
+ <p class="muted" id="pcount"></p>
+ <button onclick="promGo()">${grad?"🎓 Graduate selected":"Promote selected to "+esc(to)}</button>
+ <button class="ghost" onclick="graduatedView()">📚 Graduated students (archive)</button></div>`;
+ promCount();
+ if(!grad)getCountFromServer(query(collection(db,"schools",sid,"members"),where("role","==","student"),where("cls","==",to))).then(r=>{const n=r.data().count,w=$("pwarn");if(w&&n)w.textContent="Warning: "+to+" still has "+n+" student"+(n==1?"":"s")+". Promote "+to+" first, or the two groups will mix."}).catch(()=>{})};
+window.promFrom=c=>{ui.cls=c;subResults();promoteView()};
+window.promTo=v=>{ui.pTo={from:ui.cls,v};promoteView()};
+window.promTick=(uid,on)=>{if(on)ui.pUn.delete(uid);else ui.pUn.add(uid);promCount()};
+function promCount(){const el=$("pcount");if(el){const list=students(ui.cls);el.textContent=(list.length-list.filter(x=>ui.pUn.has(x.uid)).length)+" of "+list.length+" will move."}}
+window.promGo=()=>{const from=ui.cls,to=ui.pTo.v,grad=to=="__grad__",sel=students(from).filter(x=>!ui.pUn.has(x.uid));
+ if(!sel.length)return toast("No student is ticked");
+ ask(grad?`Graduate ${sel.length} student(s) from ${from}? Their results move to the archive.`:`Promote ${sel.length} student(s) from ${from} to ${to}? The class results of ${SC.session||"this session"} are saved in the archive first, and ${from} starts the new session with no scores.`,async()=>{
+  try{await doPromote(from,to,sel);toast("Done. "+sel.length+" student(s) "+(grad?"graduated.":"moved to "+to+"."),6000);subResults();promoteView()}catch(e){toast("Stopped: "+errMsg(e)+". Nothing is lost. You can tap the button again.",9000)}})};
+async function doPromote(from,to,sel){
+ const grad=to=="__grad__",sess=String(SC.session||"session").replace(/[^A-Za-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"session",arch=t=>sess+" "+t;
+ const col=n=>collection(db,"schools",sid,n),qin=async n=>{const q=await getDocs(query(col(n),where("cls","==",from)));return{docs:q.docs.filter(d=>TERMS.includes(d.data().term))}};
+ toast("Saving the old results to the archive…",5000);
+ const [rs,rp,rm,ck]=await Promise.all([qin("results"),qin("reports"),qin("remarks"),qin("checks")]);
+ const marker=doc(db,"schools",sid,"releases","arch__"+dk(from)+"__"+sess);
+ if(rs.docs.length&&(await getDoc(marker)).exists())throw new Error("The archive for "+(SC.session||sess)+" is already saved for "+from+". Change the session in Settings first (for example 2026/2027)");
+ const sets=[],dels=[];
+ const mv=(d,name,keyOf)=>{const v=d.data(),t=arch(v.term);sets.push({ref:doc(db,"schools",sid,name,keyOf(v,t)),data:{...v,term:t}});dels.push({ref:d.ref,del:true})};
+ rs.docs.forEach(d=>mv(d,"results",(v,t)=>v.uid+"__"+dk(t)+"__"+dk(v.subj)));
+ rp.docs.forEach(d=>mv(d,"reports",(v,t)=>v.uid+"__"+dk(t)));
+ rm.docs.forEach(d=>mv(d,"remarks",(v,t)=>v.uid+"__"+dk(t)));
+ await commit(sets);
+ await commit(dels);
+ await setDoc(marker,{cls:from,session:SC.session||"",ts:serverTimestamp()});
+ await commit(ck.docs.map(d=>({ref:d.ref,del:true})));
+ const clr=[];[from,...(grad?[]:[to])].forEach(c=>TERMS.forEach(t=>{const id=dk(c)+"__"+dk(t);clr.push({ref:doc(db,"schools",sid,"releases",id),del:true},{ref:doc(db,"schools",sid,"locks",id),del:true})}));
+ await commit(clr);
+ await commit(sel.map(x=>({ref:doc(db,"schools",sid,"members",x.uid),upd:grad?{cls:"Graduated",gradClass:from,gradSession:SC.session||""}:{cls:to}})))}
+let gradList=[];
+window.graduatedView=async()=>{ui.card=true;ui.rc=false;ui.pv=false;$("app").innerHTML='<div class="card">Loading…</div>';
+ try{const q=await getDocs(query(collection(db,"schools",sid,"members"),where("cls","==","Graduated")));gradList=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  $("app").innerHTML=`<button class="ghost noprint" style="margin:0 0 10px" onclick="promoteView()">Back</button><div class="card"><h2>📚 Graduated students</h2><p class="muted" style="margin-top:0">They keep their login codes. Their old results are in the archive.</p><table><tbody>${gradList.map(x=>`<tr><td>${esc(x.name)}<div class="muted">${esc(x.gradClass||"")} · ${esc(x.gradSession||"")}</div></td><td style="text-align:right"><button class="sm" onclick="historyView('${esc(x.uid)}')">Open history</button></td></tr>`).join("")||`<tr><td class="muted">No graduated students yet.</td></tr>`}</tbody></table></div>`}catch(e){toast(errMsg(e),5000)}};
+window.historyView=async uid=>{ui.card=true;ui.rc=false;ui.pv=false;const st=members.find(m=>m.uid==uid)||gradList.find(m=>m.uid==uid);if(!st)return;
+ $("app").innerHTML='<div class="card">Loading history…</div>';
+ try{const [a,b,c]=await Promise.all(["results","reports","remarks"].map(n=>getDocs(query(collection(db,"schools",sid,n),where("uid","==",uid)))));
+  const rs=a.docs.map(d=>d.data()),rp=b.docs.map(d=>d.data()),rm=c.docs.map(d=>d.data()),terms=[...new Set(rs.map(r=>r.term))].filter(t=>!TERMS.includes(t)).sort().reverse(),keep=ui.term;
+  let html=`<button class="ghost noprint" style="margin:0 0 10px" onclick="${st.cls=="Graduated"?"graduatedView()":"go('stu')"}">Back</button><h2 class="noprint">${esc(st.name)}: saved history</h2>`;
+  terms.forEach(t=>{ui.term=t;const my=rs.filter(r=>r.term==t),rep=rp.find(r=>r.term==t),rmk=rm.find(r=>r.term==t);html+=`<div class="hist">`+cardHTML({...st,cls:(my[0]&&my[0].cls)||st.gradClass||st.cls},my,rep&&rep.pos,rep&&rep.size,false,rmk)+`</div>`});
+  ui.term=keep;if(!terms.length)html+=`<div class="card"><p class="muted">No saved history yet for this student.</p></div>`;
+  $("app").innerHTML=html;window.scrollTo(0,0)}catch(e){toast(errMsg(e),5000)}};
 window.printBoard=()=>{const cols=document.querySelectorAll(".bsheet thead th.sj").length*Number(pfsGet())/13;document.body.dataset.fit=cols>16?"3":cols>12?"2":"1";window.print()};
 window.printFit=()=>{const rows=document.querySelectorAll(".sheet tbody tr").length*Number(pfsGet())/13;document.body.dataset.fit=rows>20?"3":rows>14?"2":"1";window.print()};
 function waMessage(c){const n=c.my.length,total=c.my.reduce((a,b)=>a+b.score,0),avg=n?total/n:0;
@@ -510,7 +572,7 @@ function renderStudentHome(){
  ui.open=false;const lim=LIM();
  $("app").innerHTML=`<div class="card"><h2>Hello, ${esc(me.name)}</h2><p class="muted" style="margin:0">${esc(me.cls)} · ${esc(SC.session||"")}</p>
  <p class="muted">${lim>=99?"You can check your result when you need it.":lim==1?"You can check each term's result <b>one time</b>.":`You can check each term's result up to <b>${lim} times</b>.`} Each time you open it you have 10 minutes to read it and print it, so open it when you are ready.</p>
- ${me.blocked?`<p style="color:var(--red)">Your result is on hold. Please see the school office.</p>`:""}</div>
+ ${me.blocked?`<p style="color:var(--red)">Your result is on hold. Please see the school office.</p>`:""}${me.cls=="Graduated"?`<p class="muted">You have graduated. Please contact the school office for your old results.</p>`:""}</div>
  ${TERMS.map(t=>{const rel=releases.includes(dk(me.cls)+"__"+dk(t)),{used,live}=ckInfo(t),left=used<lim;
   return`<div class="card"><b>${esc(t)}</b><div class="muted">${live?"Opened. You can still view it for a short time.":!rel?"Not released yet":left?(lim>=99?"Ready to check":`Ready to check (${used} of ${lim} used)`):"All your checks for this term are used. Ask the school if you need another."}</div>${rel&&!me.blocked&&(live||left)?`<button onclick="openTerm('${esc(t)}')">${live?"Continue viewing":"Check result"}</button>`:""}</div>`}).join("")}`}
 window.renderStudentHome=renderStudentHome;
@@ -532,10 +594,19 @@ function showPlatform(){
  $("app").innerHTML=`<div class="card"><h2>Create a school</h2>
  <label>Link name (optional: made from the school name if you leave it empty)</label><input id="ks" placeholder="ggssm-magwan"><label>School name</label><input id="kn" placeholder="Government Girls Secondary School Magwan">
  <h3 style="margin-top:12px">First school admin</h3><input id="ka" placeholder="Admin full name"><div class="row"><input id="kp" type="tel" placeholder="Admin phone"><input id="kx" inputmode="numeric" placeholder="PIN (4 to 8 digits)"></div>
- <button onclick="makeSchool()">Create school</button></div><h2>All schools</h2><div id="sl">Loading…</div>`;
- sub("s",onSnapshot(collection(db,"schools"),q=>{schools=q.docs.map(d=>({id:d.id,...d.data()}));renderSchools()},e=>toast(errMsg(e),5000)))}
+ <button onclick="makeSchool()">Create school</button></div><h2>All schools <button class="sm ghost" style="vertical-align:middle" onclick="loadStats()">↻ Refresh counts</button></h2><p class="muted" style="margin-top:0">Report cards entered = students who have at least one score saved for the school's current term. For scores saved before this update, open that class's Broadsheet and tap Recalculate once.</p><div id="sl">Loading…</div>`;
+ sub("s",onSnapshot(collection(db,"schools"),q=>{schools=q.docs.map(d=>({id:d.id,...d.data()}));renderSchools();if(!statsLoaded&&schools.length){statsLoaded=true;loadStats()}},e=>toast(errMsg(e),5000)))}
+let schoolStats={},statsLoaded=false;
+async function loadStats(){schoolStats={};renderSchools();
+ for(const sc of schools){try{const t=sc.term&&TERMS.includes(sc.term)?sc.term:"1st Term";
+  const a=await getCountFromServer(query(collection(db,"schools",sc.id,"members"),where("role","==","student")));
+  const b=await getCountFromServer(query(collection(db,"schools",sc.id,"reports"),where("term","==",t),where("has","==",true)));
+  schoolStats[sc.id]={total:a.data().count,entered:b.data().count,term:t}}catch(e){schoolStats[sc.id]={err:true}}
+  renderSchools()}}
+window.loadStats=loadStats;
+const statsLine=sc=>{const x=schoolStats[sc.id];if(!x)return"Counting students…";if(x.err)return"Could not count students";return`Students: <b>${x.total}</b> · ${esc(x.term)} report cards entered: <b>${x.entered}</b> of ${x.total}`};
 const slink=id=>location.origin+location.pathname+"?s="+id;
-function renderSchools(){const el=$("sl");if(!el)return;el.innerHTML=schools.length?schools.map(s=>`<div class="card"><b>${esc(s.name)}</b>${s.paused?' <span style="color:#ff9800">⏸ PAUSED</span>':""}<input readonly value="${esc(slink(s.id))}" onclick="this.select()"><div class="row" style="margin-top:6px"><button class="sm ghost" onclick="copyText('${esc(slink(s.id))}')">📋 Copy link</button><a href="https://wa.me/?text=${encodeURIComponent("Result portal for "+s.name+": "+slink(s.id))}" target="_blank"><button class="sm" style="width:100%;background:#25D366;padding:10px">📲 Share link</button></a></div><label>Most result checks per student per term (you pay for reads)</label><select onchange="setMax('${esc(s.id)}',this.value)">${[1,2,3,5,10,99].map(n=>`<option value="${n}"${n==Number(s.maxChecks||1)?" selected":""}>${n>=99?"No limit":n}</option>`).join("")}</select><div class="row" style="margin-top:8px"><a href="${esc(slink(s.id))}" target="_blank"><button class="sm" style="width:100%;padding:10px">OPEN</button></a><button class="sm" style="background:#ff9800;padding:10px" onclick="pauseSchool('${esc(s.id)}',${s.paused?"true":"false"})">${s.paused?"▶ RESUME":"⏸ PAUSE"}</button></div><button class="red" onclick="delSchool('${esc(s.id)}')">Delete school</button></div>`).join(""):"None yet"}
+function renderSchools(){const el=$("sl");if(!el)return;el.innerHTML=schools.length?schools.map(s=>`<div class="card"><b>${esc(s.name)}</b>${s.paused?' <span style="color:#ff9800">⏸ PAUSED</span>':""}<div class="muted" style="margin:4px 0">${statsLine(s)}</div><input readonly value="${esc(slink(s.id))}" onclick="this.select()"><div class="row" style="margin-top:6px"><button class="sm ghost" onclick="copyText('${esc(slink(s.id))}')">📋 Copy link</button><a href="https://wa.me/?text=${encodeURIComponent("Result portal for "+s.name+": "+slink(s.id))}" target="_blank"><button class="sm" style="width:100%;background:#25D366;padding:10px">📲 Share link</button></a></div><label>Most result checks per student per term (you pay for reads)</label><select onchange="setMax('${esc(s.id)}',this.value)">${[1,2,3,5,10,99].map(n=>`<option value="${n}"${n==Number(s.maxChecks||1)?" selected":""}>${n>=99?"No limit":n}</option>`).join("")}</select><div class="row" style="margin-top:8px"><a href="${esc(slink(s.id))}" target="_blank"><button class="sm" style="width:100%;padding:10px">OPEN</button></a><button class="sm" style="background:#ff9800;padding:10px" onclick="pauseSchool('${esc(s.id)}',${s.paused?"true":"false"})">${s.paused?"▶ RESUME":"⏸ PAUSE"}</button></div><button class="red" onclick="delSchool('${esc(s.id)}')">Delete school</button></div>`).join(""):"None yet"}
 window.makeSchool=async()=>{const n=$("kn").value.trim(),k=($("ks").value.trim()||n).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,40),an=$("ka").value.trim(),ph=normPhone($("kp").value),pin=$("kx").value.trim();
  if(!k||!n||!an||ph.length<11||!validPin(pin))return toast("Fill every box. PIN must be 4 to 8 digits.");
  if(schools.some(s=>s.id==k))return toast("That link name is taken");
